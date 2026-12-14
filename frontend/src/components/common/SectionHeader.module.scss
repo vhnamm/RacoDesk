@@ -1,0 +1,28 @@
+@use '../../styles/tokens' as *;
+
+.header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+}
+
+.left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.title {
+  white-space: nowrap;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.extra {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}

@@ -1,0 +1,199 @@
+@use '../../styles/tokens' as *;
+
+.notFound {
+  @include card;
+  padding: 48px 24px;
+}
+
+.back {
+  display: inline-block;
+  margin-bottom: 16px;
+  font-weight: 500;
+}
+
+.overview {
+  @include card;
+  padding: 32px 24px 24px;
+  margin-bottom: 32px;
+}
+
+// 2.5D mascot stage: the only place a drop-shadow is allowed.
+.stage {
+  isolation: isolate;
+  position: relative;
+  width: 184px;
+  height: 184px;
+  margin: 0 auto;
+  background: $bg;
+  border: 1px solid $outline;
+  border-radius: $radius-lg;
+}
+
+.layerBack,
+.layerFront {
+  position: absolute;
+  inset: 0;
+  border: 1px solid $outline;
+  border-radius: $radius-lg;
+  pointer-events: none;
+}
+
+.layerBack {
+  background: $primary-container;
+  transform: translate(10px, 10px);
+  z-index: -1;
+}
+
+.layerFront {
+  background: $surface;
+  opacity: 0.6;
+  transform: translate(5px, 5px);
+  z-index: -1;
+}
+
+.floor {
+  position: absolute;
+  bottom: 28px;
+  left: 50%;
+  width: 120px;
+  height: 18px;
+  margin-left: -60px;
+  border-radius: 50%;
+  background: rgba(37, 115, 172, 0.15);
+}
+
+.mascot {
+  position: absolute;
+  top: -24px;
+  left: 50%;
+  margin-left: -80px;
+  filter: drop-shadow(0 8px 12px rgba(37, 115, 172, 0.18));
+}
+
+.code {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 10px;
+  white-space: nowrap;
+  background: $surface;
+  border: 1px solid $outline;
+  border-radius: 9999px;
+  z-index: 2;
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.openBadge {
+  display: inline-block;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 22px;
+  color: #166534;
+  background: $success-bg;
+  border-radius: $radius-sm;
+}
+
+.openBad {
+  color: #991b1b;
+  background: $error-bg;
+}
+
+.title {
+  margin: 0 0 8px;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 32px;
+}
+
+.desc {
+  max-width: 70ch;
+  margin: 0;
+  color: $secondary;
+}
+
+.facts {
+  display: flex;
+  flex-direction: column;
+  padding-left: 24px;
+  border-left: 1px solid $outline;
+
+  @media (max-width: $bp-xl) {
+    padding: 16px 0 0;
+    border-left: 0;
+    border-top: 1px solid $outline;
+  }
+}
+
+.factLabel {
+  font-size: 12px;
+  color: $on-surface-variant;
+}
+
+.price {
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  font-family: $font-display;
+  font-size: 28px;
+  font-weight: 700;
+  color: $primary;
+  border-bottom: 1px solid $outline;
+  @include tabular;
+}
+
+.list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 16px;
+  margin: 0;
+
+  dt {
+    font-size: 13px;
+    color: $on-surface-variant;
+  }
+
+  dd {
+    margin: 0;
+    font-weight: 600;
+    text-align: right;
+  }
+}
+
+.banner {
+  margin-bottom: 24px;
+}
+
+.sectionTitle {
+  margin: 0 0 4px;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.sectionDesc {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: $on-surface-variant;
+}
+
+.tableWrap {
+  @include card;
+  overflow: hidden;
+}
+
+.strong {
+  font-weight: 600;
+  @include tabular;
+}
+
+.sub {
+  font-size: 13px;
+  color: $on-surface-variant;
+  @include tabular;
+}

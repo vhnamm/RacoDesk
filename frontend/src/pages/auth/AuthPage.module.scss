@@ -1,0 +1,84 @@
+@use '../../styles/tokens' as *;
+
+.page {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-height: var(--vh-full);
+
+  @media (max-width: $bp-lg) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.intro {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+  padding: 48px;
+  background: $bg;
+  border-right: 1px solid $outline;
+
+  @media (max-width: $bp-lg) {
+    border-right: none;
+    border-bottom: 1px solid $outline;
+    padding: 24px;
+  }
+}
+
+.brandName {
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.introText {
+  margin: 0;
+  max-width: 44ch;
+  line-height: 22px;
+  color: $on-surface-variant;
+}
+
+.formSide {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 24px;
+}
+
+.card {
+  @include card;
+  width: 100%;
+  max-width: 420px;
+  padding: 24px;
+}
+
+.cardTitle {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.cardHint {
+  margin: 4px 0 16px;
+  font-size: 13px;
+  color: $on-surface-variant;
+}
+
+.alert {
+  margin-bottom: 16px;
+}
+
+.switch {
+  margin: 16px 0 0;
+  font-size: 13px;
+  text-align: center;
+  color: $on-surface-variant;
+}
+
+.demo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid $outline;
+}

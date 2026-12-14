@@ -1,0 +1,77 @@
+@use '../../styles/tokens' as *;
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: $surface;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: $header-height;
+  padding: 0 16px;
+  border-bottom: 1px solid $outline;
+  flex-shrink: 0;
+  color: $on-surface;
+
+  &:hover {
+    color: $on-surface;
+  }
+}
+
+.brandName {
+  font-family: $font-display;
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.nav {
+  padding: 12px 8px;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.menu {
+  border-inline-end: none;
+  background: transparent;
+
+  // Group label: the only place ALL CAPS is allowed (docs 3.1)
+  :global(.ant-menu-item-group-title) {
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: $on-surface-variant;
+    padding-left: 12px;
+  }
+
+  // Active item: container bg (token) + 3px bar on the left edge
+  :global(.ant-menu-item) {
+    position: relative;
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+  :global(.ant-menu-item-selected)::before {
+    content: '';
+    position: absolute;
+    left: -12px;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: $primary;
+    border-radius: 0 3px 3px 0;
+  }
+  :global(.ant-menu-item-selected) {
+    font-weight: 600;
+  }
+}
+
+.itemWithBadge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}

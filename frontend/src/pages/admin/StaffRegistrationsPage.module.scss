@@ -1,0 +1,97 @@
+@use '../../styles/tokens' as *;
+
+.page {
+  display: flex;
+  flex-direction: column;
+}
+
+.tabs {
+  margin-bottom: 16px;
+}
+
+.toolbar {
+  @include card;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 24px;
+  margin-bottom: 16px;
+}
+
+.search {
+  max-width: 384px;
+  width: 100%;
+}
+
+.count {
+  font-size: 13px;
+  color: $on-surface-variant;
+  white-space: nowrap;
+  @include tabular;
+}
+
+.tableCard {
+  @include card;
+  overflow: hidden;
+}
+
+.strong {
+  font-weight: 600;
+}
+
+.muted {
+  display: block;
+  font-size: 13px;
+  color: $on-surface-variant;
+  @include tabular;
+}
+
+.num {
+  @include tabular;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.dash {
+  color: $on-surface-variant;
+}
+
+.empty {
+  padding: 32px 16px;
+  color: $on-surface-variant;
+}
+
+.emptyActions {
+  display: flex;
+  justify-content: center;
+  margin-top: 12px;
+}
+
+.reasons {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.reasonNote {
+  margin-top: 12px;
+}
+
+.modalIntro {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: $on-surface-variant;
+}
+
+@media (max-width: 767px) {
+  .toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

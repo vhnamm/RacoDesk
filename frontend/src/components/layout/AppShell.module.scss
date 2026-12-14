@@ -1,0 +1,35 @@
+@use '../../styles/tokens' as *;
+
+.shell {
+  min-height: var(--vh-full);
+  background: $bg;
+}
+
+.sidebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 20;
+  width: $sidebar-width;
+  height: var(--vh-full);
+  background: $surface;
+  border-right: 1px solid $outline;
+}
+
+.main {
+  min-height: var(--vh-full);
+}
+
+.mainDesktop {
+  @extend .main;
+  margin-left: $sidebar-width;
+}
+
+.content {
+  max-width: calc(1360px / var(--ui-zoom));
+  padding: 24px 32px;
+
+  @media (max-width: $bp-md) {
+    padding: 16px;
+  }
+}

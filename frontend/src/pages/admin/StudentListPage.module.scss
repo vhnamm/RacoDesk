@@ -1,0 +1,96 @@
+@use '../../styles/tokens' as *;
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.toolbar {
+  @include card;
+  padding: 20px 24px;
+}
+
+.search {
+  max-width: 384px;
+}
+
+.label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: $on-surface-variant;
+}
+
+.tableCard {
+  @include card;
+  overflow: hidden;
+}
+
+.strong {
+  font-weight: 600;
+}
+
+.muted {
+  display: block;
+  font-size: 13px;
+  color: $on-surface-variant;
+}
+
+.num {
+  @include tabular;
+}
+
+.empty {
+  padding: 32px 16px;
+  color: $on-surface-variant;
+}
+
+.emptyActions {
+  display: flex;
+  justify-content: center;
+  margin-top: 12px;
+}
+
+.profile {
+  @include card;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 24px;
+  margin-bottom: 24px;
+}
+
+.avatar {
+  flex-shrink: 0;
+  background: $primary-container;
+  color: $on-primary-container;
+  font-weight: 600;
+}
+
+.name {
+  margin: 0;
+  font-family: $font-display;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.contact {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: $on-surface-variant;
+  overflow-wrap: anywhere;
+}
+
+.sectionTitle {
+  margin: 0 0 12px;
+  font-family: $font-display;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.drawerTable {
+  @include card;
+  overflow: hidden;
+}

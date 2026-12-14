@@ -1,0 +1,46 @@
+@use '../../styles/tokens' as *;
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: $header-height;
+  padding: 0 24px;
+  background: $surface;
+  border-bottom: 1px solid $outline;
+}
+
+.left,
+.right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.pageTitle {
+  font-family: $font-display;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.userLabel {
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+
+  @media (max-width: $bp-md) {
+    display: none;
+  }
+}
+
+// The mono code inside the user label should read like the body text
+.code {
+  font-family: $font-body;
+  font-size: 14px;
+  color: $on-surface;
+}

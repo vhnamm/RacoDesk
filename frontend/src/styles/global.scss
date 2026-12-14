@@ -1,0 +1,78 @@
+@use './tokens' as *;
+
+// Whole UI is rendered at 80% so it matches the density of the Figma frames.
+// Change --ui-zoom here to scale everything (1 = original size).
+:root {
+  --ui-zoom: 0.8;
+  --vh-full: calc(100vh / var(--ui-zoom));
+}
+
+html {
+  zoom: var(--ui-zoom);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  min-height: var(--vh-full);
+}
+
+body {
+  background: $bg;
+  color: $on-surface;
+  font-family: $font-body;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: $font-display;
+  color: $on-surface;
+  margin: 0;
+}
+
+a {
+  color: $primary;
+  text-decoration: none;
+  &:hover {
+    color: $primary-hover;
+  }
+}
+
+:focus-visible {
+  @include focus-ring;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+// Compact tables (Figma): small grey header, 13px body
+html body .ant-table-wrapper {
+  .ant-table-thead > tr > th {
+    font-size: 12px;
+    font-weight: 500;
+    padding-block: 12px;
+    border-bottom: 1px solid $outline;
+  }
+  .ant-table-tbody > tr > td {
+    font-size: 13px;
+    line-height: 20px;
+  }
+}

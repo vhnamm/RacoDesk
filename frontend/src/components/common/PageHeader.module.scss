@@ -1,0 +1,26 @@
+@use '../../styles/tokens' as *;
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.title {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 28px;
+}
+
+.description {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: $on-surface-variant;
+  max-width: 70ch;
+}
+
+.extra {
+  flex-shrink: 0;
+}

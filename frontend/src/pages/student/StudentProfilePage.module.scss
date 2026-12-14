@@ -1,0 +1,95 @@
+@use '../../styles/tokens' as *;
+
+.card {
+  border: 1px solid $outline;
+}
+
+.full {
+  width: 100%;
+}
+
+.summary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-bottom: 16px;
+  text-align: center;
+  border-bottom: 1px solid $outline;
+}
+
+.avatar {
+  margin-bottom: 12px;
+  font-family: $font-display;
+  font-size: 28px;
+  font-weight: 600;
+  color: $on-primary-container;
+  background: $primary-container;
+}
+
+.name {
+  margin: 0 0 4px;
+  font-family: $font-display;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.code {
+  color: $primary;
+}
+
+.email {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: $on-surface-variant;
+  overflow-wrap: anywhere;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding-top: 16px;
+  text-align: center;
+
+  > div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+
+    &:first-child {
+      border-right: 1px solid $outline;
+    }
+  }
+
+  strong {
+    font-family: $font-display;
+    font-size: 20px;
+    font-weight: 700;
+    @include tabular;
+  }
+
+  span {
+    font-size: 13px;
+    color: $on-surface-variant;
+  }
+}
+
+.statPrimary {
+  color: $primary;
+}
+
+.sectionTitle {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.sectionDesc {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: $on-surface-variant;
+}
+
+.submitRow {
+  display: flex;
+  justify-content: flex-end;
+}

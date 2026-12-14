@@ -1,0 +1,10 @@
+@use '../../styles/tokens' as *;
+
+.code {
+  white-space: nowrap;
+  font-family: $font-mono;
+  font-size: 12px;
+  font-weight: 500;
+  color: $on-surface-variant;
+  @include tabular;
+}

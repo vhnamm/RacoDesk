@@ -1,0 +1,124 @@
+@use '../../styles/tokens' as *;
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.filterCard {
+  @include card;
+  padding: 20px 24px;
+}
+
+.label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: $on-surface-variant;
+}
+
+.full {
+  width: 100%;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.summary {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: $on-surface-variant;
+}
+
+.kpi {
+  @include card;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 20px 24px;
+  text-align: left;
+  font: inherit;
+  transition: border-color 150ms ease-out;
+
+  &:hover {
+    border-color: $outline-strong;
+  }
+}
+
+button.kpi {
+  cursor: pointer;
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+.kpiLabel {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: $on-surface-variant;
+}
+
+.kpi :global(.ant-statistic-content) {
+  font-family: $font-display;
+  font-weight: 600;
+  @include tabular;
+}
+
+.tableCard {
+  @include card;
+  overflow: hidden;
+}
+
+.course {
+  font-weight: 600;
+}
+
+.muted {
+  color: $on-surface-variant;
+}
+
+.num {
+  @include tabular;
+}
+
+.strong {
+  font-weight: 600;
+}
+
+.warn {
+  color: $warning;
+}
+
+.fill {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 160px;
+}
+
+.pct {
+  width: 40px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 500;
+  @include tabular;
+}
+
+.empty {
+  padding: 32px 16px;
+  text-align: center;
+  color: $on-surface-variant;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kpi {
+    transition: none;
+  }
+}

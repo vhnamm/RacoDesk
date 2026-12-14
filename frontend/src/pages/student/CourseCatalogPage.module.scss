@@ -1,0 +1,169 @@
+@use '../../styles/tokens' as *;
+
+.filters {
+  @include card;
+  padding: 16px 20px;
+  margin-bottom: 24px;
+}
+
+.label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: $on-surface-variant;
+}
+
+.full {
+  width: 100%;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.fee {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: $on-surface-variant;
+}
+
+.error {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: $error;
+}
+
+.count {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: $on-surface-variant;
+  @include tabular;
+}
+
+.emptyBlock {
+  @include card;
+  padding: 48px 24px;
+  text-align: center;
+
+  p {
+    margin: 0 0 16px;
+    color: $on-surface-variant;
+  }
+}
+
+.card {
+  @include card;
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  transition: border-color 150ms ease-out;
+
+  &:hover {
+    border-color: $outline-strong;
+  }
+}
+
+.selected,
+.selected:hover {
+  border-color: $primary;
+}
+
+.watermark {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 120px;
+  opacity: 0.06;
+  transform: rotate(-12deg);
+  pointer-events: none;
+}
+
+.cardBody {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 20px 24px;
+}
+
+.cardTop {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.name {
+  margin: 12px 0 16px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  @include clamp-lines(2);
+  min-height: 48px;
+
+  a {
+    color: $on-surface;
+
+    &:hover {
+      color: $primary;
+    }
+
+    &:focus-visible {
+      @include focus-ring;
+    }
+  }
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin: 0 0 16px;
+
+  dt {
+    font-size: 12px;
+    color: $on-surface-variant;
+  }
+
+  dd {
+    margin: 2px 0 0;
+    font-weight: 600;
+  }
+}
+
+.good {
+  color: $success;
+}
+
+.bad {
+  color: $error;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 16px;
+  margin-top: auto;
+  border-top: 1px solid $outline;
+}
+
+.price {
+  font-family: $font-display;
+  font-size: 18px;
+  font-weight: 700;
+  color: $primary;
+  @include tabular;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
+}

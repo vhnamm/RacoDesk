@@ -1,0 +1,97 @@
+@use '../../styles/tokens' as *;
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.filterCard {
+  @include card;
+  padding: 20px 24px;
+}
+
+.label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: $on-surface-variant;
+}
+
+.full {
+  width: 100%;
+}
+
+.tableCard {
+  @include card;
+  overflow: hidden;
+}
+
+.strong {
+  font-weight: 600;
+}
+
+.muted {
+  display: block;
+  font-size: 13px;
+  color: $on-surface-variant;
+}
+
+.num {
+  @include tabular;
+}
+
+.seats {
+  font-family: $font-display;
+  font-weight: 600;
+  @include tabular;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.empty {
+  padding: 32px 16px;
+  color: $on-surface-variant;
+}
+
+.emptyActions {
+  display: flex;
+  justify-content: center;
+  margin-top: 12px;
+}
+
+.conflict {
+  margin-top: 4px;
+  scroll-margin-top: 16px;
+}
+
+.days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.drawerHead {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 16px;
+}
+
+.drawerTitle {
+  font-family: $font-display;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.drawerTable {
+  @include card;
+  overflow: hidden;
+}

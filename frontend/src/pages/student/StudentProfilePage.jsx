@@ -1,0 +1,204 @@
+import { App, Avatar, Button, Card, Col, DatePicker, Divider, Form, Input, Row } from 'antd'
+import dayjs from 'dayjs'
+import { useState } from 'react'
+import CodeText from '../../components/common/CodeText'
+import PageHeader from '../../components/common/PageHeader'
+import { useAuth } from '../../context/AuthContext'
+import { useStore } from '../../context/StoreContext'
+import { getInitials } from '../../utils/getInitials'
+import styles from './StudentProfilePage.module.scss'
+
+const DATE_FORMAT = 'DD/MM/YYYY'
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Clears a field's error as soon as the user edits it (errors are only raised on blur). */
+const clearErrorOnChange = (form) => (changed) => {
+  form.setFields(Object.keys(changed).map((name) => ({ name, errors: [] })))
+}
+
+export default function StudentProfilePage() {
+  const { user } = useAuth()
+  const { updateStudent, changePassword, getRegistrationsOfStudent } = useStore()
+  const { message } = App.useApp()
+  const [profileForm] = Form.useForm()
+  const [passwordForm] = Form.useForm()
+  const [savingProfile, setSavingProfile] = useState(false)
+  const [savingPassword, setSavingPassword] = useState(false)
+
+  const regs = getRegistrationsOfStudent(user.id)
+  const activeCount = regs.filter((r) => r.status === 'CONFIRMED').length
+  const doneCount = regs.filter((r) => r.status === 'COMPLETED').length
+
+  const saveProfile = async (values) => {
+    setSavingProfile(true)
+    try {
+      await wait(300)
+      updateStudent(user.id, {
+        name: values.name.trim(),
+        phone: values.phone,
+        email: values.email.trim(),
+        birthDate: values.birthDate ? values.birthDate.format('YYYY-MM-DD') : null,
+      })
+      message.success('Đã lưu thay đổi')
+    } catch (err) {
+      message.error(err.message)
+    } finally {
+      setSavingProfile(false)
+    }
+  }
+
+  const savePassword = async (values) => {
+    setSavingPassword(true)
+    try {
+      await wait(300)
+      changePassword(user.id, { currentPassword: values.currentPassword, newPassword: values.newPassword })
+      message.success('Đã cập nhật mật khẩu')
+      passwordForm.resetFields()
+    } catch (err) {
+      message.error(err.message)
+    } finally {
+      setSavingPassword(false)
+    }
+  }
+
+  return (
+    <>
+      <PageHeader title="Hồ sơ học viên" description="Quản lý thông tin liên hệ cá nhân và bảo mật tài khoản cổng học viên" />
+      <Row gutter={[24, 24]} align="top">
+        <Col xs={24} lg={8}>
+          <Card className={styles.card}>
+            <div className={styles.summary}>
+              <Avatar size={80} className={styles.avatar}>{getInitials(user.name)}</Avatar>
+              <h2 className={styles.name}>{user.name}</h2>
+              <CodeText className={styles.code}>{user.code}</CodeText>
+              <p className={styles.email}>{user.email}</p>
+            </div>
+            <div className={styles.stats}>
+              <div>
+                <strong className={styles.statPrimary}>{activeCount}</strong>
+                <span>lớp đang học</span>
+              </div>
+              <div>
+                <strong>{doneCount}</strong>
+                <span>đơn đã hoàn tất</span>
+              </div>
+            </div>
+          </Card>
+        </Col>
+
+        <Col xs={24} lg={16}>
+          <Card className={styles.card}>
+            <h2 className={styles.sectionTitle}>Thông tin cá nhân</h2>
+            <p className={styles.sectionDesc}>Thông tin này được dùng để liên hệ lịch khai giảng và cấp chứng nhận hoàn thành khóa học</p>
+            <Form
+              form={profileForm}
+              layout="vertical"
+              requiredMark={false}
+              validateTrigger="onBlur"
+              scrollToFirstError
+              initialValues={{ name: user.name, phone: user.phone, email: user.email, birthDate: user.birthDate ? dayjs(user.birthDate) : null }}
+              onValuesChange={clearErrorOnChange(profileForm)}
+              onFinish={saveProfile}
+            >
+              <Row gutter={16}>
+                <Col xs={24} md={12}>
+                  <Form.Item name="name" label="Họ và tên" rules={[{ required: true, whitespace: true, message: 'Nhập họ và tên của bạn' }]}>
+                    <Input autoComplete="name" />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} md={12}>
+                  <Form.Item
+                    name="phone"
+                    label="Số điện thoại"
+                    rules={[
+                      { required: true, message: 'Nhập số điện thoại gồm 10 chữ số' },
+                      { pattern: /^0\d{9}$/, message: 'Nhập số điện thoại gồm 10 chữ số, bắt đầu bằng số 0' },
+                    ]}
+                  >
+                    <Input autoComplete="tel" inputMode="tel" maxLength={10} />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} md={12}>
+                  <Form.Item
+                    name="email"
+                    label="Email"
+                    rules={[
+                      { required: true, message: 'Nhập email dạng ten@domain.com' },
+                      { type: 'email', message: 'Nhập email dạng ten@domain.com' },
+                    ]}
+                  >
+                    <Input autoComplete="email" inputMode="email" />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} md={12}>
+                  <Form.Item
+                    name="birthDate"
+                    label="Ngày sinh"
+                    rules={[{ validator: (_, v) => (v && v.isAfter(dayjs()) ? Promise.reject(new Error('Chọn ngày sinh trước ngày hôm nay')) : Promise.resolve()) }]}
+                  >
+                    <DatePicker className={styles.full} format={DATE_FORMAT} placeholder="DD/MM/YYYY" autoComplete="bday" />
+                  </Form.Item>
+                </Col>
+              </Row>
+              <div className={styles.submitRow}>
+                <Button type="primary" htmlType="submit" loading={savingProfile}>Lưu thay đổi</Button>
+              </div>
+            </Form>
+
+            <Divider />
+
+            <h2 className={styles.sectionTitle}>Đổi mật khẩu</h2>
+            <p className={styles.sectionDesc}>Nên sử dụng mật khẩu tối thiểu 8 ký tự gồm chữ hoa, chữ thường và số</p>
+            <Form
+              form={passwordForm}
+              layout="vertical"
+              requiredMark={false}
+              validateTrigger="onBlur"
+              scrollToFirstError
+              onValuesChange={clearErrorOnChange(passwordForm)}
+              onFinish={savePassword}
+            >
+              <Row gutter={16}>
+                <Col xs={24} md={8}>
+                  <Form.Item name="currentPassword" label="Mật khẩu hiện tại" rules={[{ required: true, message: 'Nhập mật khẩu hiện tại của bạn' }]}>
+                    <Input.Password autoComplete="current-password" />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} md={8}>
+                  <Form.Item
+                    name="newPassword"
+                    label="Mật khẩu mới"
+                    rules={[
+                      { required: true, message: 'Nhập mật khẩu mới gồm ít nhất 8 ký tự' },
+                      { min: 8, message: 'Nhập mật khẩu mới gồm ít nhất 8 ký tự' },
+                    ]}
+                  >
+                    <Input.Password placeholder="Nhập mật khẩu mới" autoComplete="new-password" />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} md={8}>
+                  <Form.Item
+                    name="confirmPassword"
+                    label="Xác nhận mật khẩu mới"
+                    dependencies={['newPassword']}
+                    rules={[
+                      { required: true, message: 'Nhập lại mật khẩu mới để xác nhận' },
+                      ({ getFieldValue }) => ({
+                        validator: (_, v) => (!v || getFieldValue('newPassword') === v ? Promise.resolve() : Promise.reject(new Error('Mật khẩu xác nhận chưa khớp, hãy nhập lại giống mật khẩu mới'))),
+                      }),
+                    ]}
+                  >
+                    <Input.Password placeholder="Nhập lại mật khẩu mới" autoComplete="new-password" />
+                  </Form.Item>
+                </Col>
+              </Row>
+              <div className={styles.submitRow}>
+                <Button htmlType="submit" loading={savingPassword}>Cập nhật mật khẩu</Button>
+              </div>
+            </Form>
+          </Card>
+        </Col>
+      </Row>
+    </>
+  )
+}
