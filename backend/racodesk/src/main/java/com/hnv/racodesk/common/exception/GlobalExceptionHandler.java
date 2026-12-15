@@ -69,6 +69,7 @@ public class GlobalExceptionHandler {
             code = switch (c) {
                 case ConstraintNames.USERS_EMAIL -> ErrorCode.EMAIL_EXISTS;
                 case ConstraintNames.USERS_PHONE -> ErrorCode.PHONE_EXISTS;
+                case ConstraintNames.USERS_CODE -> ErrorCode.CONCURRENT_UPDATE;
                 case ConstraintNames.TEACHERS_EMAIL -> ErrorCode.TEACHER_EMAIL_EXISTS;
                 case ConstraintNames.FK_CLASSES_TEACHER -> ErrorCode.TEACHER_HAS_CLASSES;
                 case ConstraintNames.COURSES_CODE -> ErrorCode.COURSE_CODE_EXISTS;

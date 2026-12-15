@@ -1,7 +1,7 @@
 # BACKEND.md — Phân tích & Thiết kế Backend RacoDesk (Đề 15)
 
-> Đi kèm: `lingocenter.sql` (12 bảng + dữ liệu mẫu) và `FRONTEND.md` (11 màn hình).
-> Tài liệu này là đặc tả để AI Agent / lập trình viên code theo. Khi có mâu thuẫn với code cũ, làm theo tài liệu này.
+> Đi kèm: `database/racodesk.sql`, `API.md` (JSON từng API), `DATABASE.md`, `FRONTEND.md` (12 màn hình), `TESTING.md`.
+> Mô tả backend **như đã xây**. Khi lệch với code, code là sự thật: sửa tài liệu cho khớp. Các chỗ đã đổi so với thiết kế ban đầu: D4/D5 (chặn thay vì cảnh báo), không Flyway/Testcontainers/MapStruct/Swagger, không vòng thử lại, refresh token không xoay vòng.
 
 ---
 
@@ -14,44 +14,37 @@
 | D1 | "Còn chỗ" tính thế nào? | `chỗ còn lại = max_students − confirmed_count`. Đơn `PENDING` **không giữ chỗ**. Sĩ số được kiểm tra lại khi nhân viên bấm Xác nhận. |
 | D2 | `confirmed_count` gồm những gì? | Số đơn `CONFIRMED` + `COMPLETED`. Là "cột tồn kho" của lớp, mọi thay đổi đi qua entity `ClassEntity` có `@Version`. |
 | D3 | Đóng tiền ở đâu? | Học viên đăng ký online, nhận mã, lên quầy đóng tiền. "Xác nhận" = đã thu tiền. Thứ tự ở quầy: **bấm Xác nhận trước, thành công mới thu tiền**. Không lưu thông tin thanh toán. |
-| D4 | Học viên đăng ký lớp trùng lịch với lớp mình đang học? | **Cảnh báo, không chặn.** |
-| D5 | Học viên đăng ký 2 lớp khác nhau của cùng một khóa? | **Cảnh báo, không chặn** (đề chỉ cấm trùng cùng một lớp). |
+| D4 | Học viên đăng ký lớp trùng lịch với lớp mình đang học/chờ duyệt? | **Chặn** (`STUDENT_SCHEDULE_CONFLICT`). Đổi quyết định so với bản đầu (cảnh báo). |
+| D5 | Học viên đăng ký 2 lớp khác nhau của cùng một khóa? | **Chặn** (`SAME_COURSE_REGISTERED`). Đổi quyết định so với bản đầu (cảnh báo). |
 | D6 | Lớp đầy thì đơn chờ còn lại xử lý sao? | Không tự từ chối. Nhân viên từ chối thủ công với lý do "Lớp đã đủ sĩ số"; nếu không ai xử lý, đến ngày khai giảng job tự hủy. |
 | D7 | Đến ngày khai giảng mà đơn vẫn `PENDING`? | Job hằng ngày chuyển sang `CANCELLED`. |
 | D8 | Hạn hủy đăng ký | Được hủy khi `hôm nay < start_date` (ngày khai giảng là không được hủy). |
 | D9 | Hạn đăng ký / xác nhận | Đăng ký khi `hôm nay < start_date`. Nhân viên xác nhận khi `hôm nay <= start_date`. |
 | D10 | Tỷ lệ lấp đầy trung bình | Có trọng số: `Σ confirmed_count / Σ max_students` của các lớp trong bộ lọc. |
-| D11 | Mã đăng ký | `DK-YYYYMMDD-XXXXX`, 5 ký tự ngẫu nhiên từ `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` (bỏ `0 O 1 I`), UNIQUE + thử lại. |
-| D12 | Thu hồi access token | Bảng `token_blacklist` theo `jti`. Access token sống 15 phút, refresh token 7 ngày, xoay vòng. |
+| D11 | Mã đăng ký | `DK-YYYYMMDD-XXXXX`, 5 ký tự ngẫu nhiên từ `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` (bỏ `0 O 1 I`), UNIQUE. Trùng mã (cực hiếm) hiện trả lỗi chung, chưa thử lại. |
+| D12 | Thu hồi access token | Bảng `token_blacklist` theo `jti` (logout, đổi mật khẩu). Access token 15 phút, refresh token 7 ngày, **không xoay vòng**. |
 | D13 | Múi giờ | Mọi phép so sánh ngày dùng `Asia/Ho_Chi_Minh` qua một bean `Clock` (để test và demo cố định ngày 14/12/2026). |
 
 ---
 
 ## 1. Tech stack
 
-- **Java 21**, **Spring Boot 3.3+**: `spring-boot-starter-web`, `-data-jpa`, `-security`, `-validation`.
-- **MySQL 8.0.16+** (`mysql-connector-j`). Schema quản lý bằng **Flyway**: `src/main/resources/db/migration/V1__init.sql` = phần `CREATE TABLE` của `lingocenter.sql`, `V2__seed.sql` = phần `INSERT` (chỉ chạy ở profile `dev`).
-- **JWT:** `io.jsonwebtoken:jjwt-api/impl/jackson` 0.12.x, thuật toán HS256.
-- **Lombok**, **MapStruct** (map entity ↔ DTO), **springdoc-openapi** (Swagger UI).
-- **Test:** JUnit 5, Spring Boot Test, Testcontainers MySQL (test đồng thời phải chạy trên MySQL thật, không dùng H2).
+- **Java 21**, **Spring Boot 4.2** (Spring Framework 7, Security 7, Data JPA, Hibernate 7, **Jackson 3**). Dùng `spring-boot-starter-webmvc` và các test starter mới của Boot 4.
+- **MySQL 8.0.16+**. Schema do DB quản: `database/racodesk.sql`; **không** có Flyway. Hibernate `ddl-auto: validate`.
+- **JWT:** `io.jsonwebtoken:jjwt` 0.12.6, HS256.
+- **Lombok**. Không MapStruct (DTO có `static from(entity)`), không springdoc/Swagger.
+- **Test:** JUnit 5 + Spring Boot Test + MockMvc trên MySQL thật (xem mục 11).
 
-`application.yml` quan trọng:
+Cấu hình đáng chú ý (`application.yaml`; giá trị bí mật lấy từ biến môi trường `DB_PASSWORD`, `JWT_SECRET`):
 ```yaml
-spring:
-  jpa:
-    open-in-view: false            # bắt buộc: tránh lazy-load ngoài transaction, lộ N+1
-    hibernate.ddl-auto: validate   # schema do Flyway quản, Hibernate chỉ kiểm tra
-    properties.hibernate:
-      jdbc.time_zone: Asia/Ho_Chi_Minh
-      default_batch_fetch_size: 50
+spring.jpa:
+  open-in-view: false              # tránh lazy-load ngoài transaction
+  hibernate.ddl-auto: validate
+  properties.hibernate.default_batch_fetch_size: 50
+  # KHÔNG đặt hibernate.jdbc.time_zone: làm lệch cột TIME 1 giờ
 app:
-  zone: Asia/Ho_Chi_Minh
-  fixed-date: 2026-12-14           # chỉ ở profile dev/test; prod để trống → Clock hệ thống
-  jwt:
-    secret: ${JWT_SECRET}          # ≥ 32 byte, lấy từ biến môi trường, không commit
-    access-ttl: 15m
-    refresh-ttl: 7d
-    clock-skew: 30s
+  fixed-date: 2026-12-14           # chỉ profile dev; để trống → Clock hệ thống
+  jwt: { access-ttl: 15m, refresh-ttl: 7d }
   cors.allowed-origins: http://localhost:5173
 ```
 
@@ -67,75 +60,41 @@ Mỗi feature là một package độc lập, bên trong chia đúng 3 tầng:
 | Business | `service` | Toàn bộ nghiệp vụ, transaction, kiểm tra quyền sở hữu, gọi checker/validator | Gọi `repository` của feature mình và **service** (không phải repository) của feature khác |
 | Data access | `repository` (+ `specification`) | Spring Data JPA, JPQL, Specification, projection | Chỉ truy cập DB |
 
-Kèm theo trong mỗi feature: `entity`, `dto` (`request` / `response`), `mapper`.
+Kèm theo trong mỗi feature: `entity`, `dto`, và `specification`/`job` khi cần. Không có `mapper`: DTO phản hồi có `static from(entity)`.
 
 **Quy tắc:**
 - Controller **không** chứa logic và **không** gọi repository.
 - Entity **không bao giờ** trả thẳng ra API; luôn map sang DTO.
-- Feature A cần dữ liệu của feature B thì gọi `BService` (hoặc một interface `BQueryService`), không inject `BRepository`.
+- Service là **interface + `impl/`**. Feature A cần dữ liệu của feature B thì gọi service của B, không inject repository của B.
 - `@Transactional` đặt ở service; truy vấn đọc dùng `@Transactional(readOnly = true)`.
 
 ```text
 com.hnv.racodesk
 ├── RacodeskApplication.java
+├── security/          # SecurityConfig + jwt/ (JwtProvider, JwtFilter, CustomUserDetailService, entry point, access-denied handler)
 ├── common/
-│   ├── config/        # SecurityConfig, JpaConfig, ClockConfig, CorsConfig, OpenApiConfig, SchedulingConfig
-│   ├── security/      # JwtService, JwtAuthenticationFilter, CurrentUser, AuthPrincipal,
-│   │                  # RestAuthenticationEntryPoint, RestAccessDeniedHandler
+│   ├── config/        # ClockConfig, SchedulingConfig, WebConfig (CORS, Spring Data web support)
 │   ├── exception/     # ErrorCode, BusinessException, GlobalExceptionHandler, ConstraintNames
-│   ├── response/      # ApiResponse<T>, PageResponse<T>, ErrorResponse
-│   ├── specification/ # SpecUtils (like escape, and/or helper)
-│   └── util/          # CodeGenerator, ScheduleCalculator, DayOfWeekVn, TimeRange
-├── auth/              # đăng nhập, đăng ký, refresh, logout, blacklist
-│   ├── controller/ AuthController
-│   ├── service/    AuthService, RefreshTokenService, TokenBlacklistService
-│   ├── repository/ RefreshTokenRepository, TokenBlacklistRepository
-│   ├── entity/     RefreshToken, TokenBlacklist
-│   └── dto/        LoginRequest, RegisterRequest, TokenResponse
-├── user/              # hồ sơ học viên + danh sách học viên cho admin
-│   ├── controller/ StudentProfileController, AdminStudentController
-│   ├── service/    UserService, StudentQueryService
-│   ├── repository/ UserRepository
-│   ├── specification/ StudentSpecification
-│   ├── entity/     User, Role
-│   ├── dto/  mapper/
-├── catalog/           # languages + levels (tra cứu dùng chung)
-│   ├── controller/ LanguageController
-│   ├── service/    LanguageService
-│   ├── repository/ LanguageRepository, LevelRepository
-│   ├── entity/     Language, Level
-│   └── dto/
-├── teacher/           # controller, service, repository, entity, dto
-├── room/              # controller, service, repository, entity, dto
-├── course/
-│   ├── controller/ CourseController (public/student), AdminCourseController
-│   ├── service/    CourseService
-│   ├── repository/ CourseRepository
-│   ├── specification/ CourseSpecification
-│   ├── entity/     Course, CourseFormat
-│   ├── dto/  mapper/
-├── clazz/             # "class" là từ khóa Java → đặt tên clazz
-│   ├── controller/ ClassController (student), AdminClassController
-│   ├── service/    ClassService, ScheduleConflictChecker, ClassStatusResolver
-│   ├── repository/ ClassRepository, ClassScheduleRepository
-│   ├── specification/ ClassSpecification
-│   ├── entity/     ClassEntity, ClassSchedule
-│   ├── dto/  mapper/
-├── registration/
-│   ├── controller/ StudentRegistrationController, AdminRegistrationController
-│   ├── service/    RegistrationService, RegistrationApprovalService,
-│   │               RegistrationCodeService, RegistrationEligibilityChecker
-│   ├── repository/ RegistrationRepository
-│   ├── specification/ RegistrationSpecification
-│   ├── entity/     Registration, RegistrationStatus
-│   ├── dto/  mapper/
-│   └── job/        RegistrationLifecycleJob
-├── statistics/        # controller, service, repository (JPQL aggregate), dto
-├── studenthome/       # tổng hợp Trang chủ học viên: buổi tiếp theo, lịch tháng, tiến độ
-│   ├── controller/ StudentHomeController
-│   ├── service/    StudentHomeService
-│   └── dto/
-└── notification/      # controller, service, repository, entity, dto
+│   ├── response/      # ApiResponse<T>, ErrorResponse
+│   ├── specification/ # SpecUtils (allOf, containsIgnoreCase)
+│   ├── validation/    # @MultipleOf + MultipleOfValidator
+│   ├── util/          # CodeGenerator, ScheduleCalculator, TimeRange, DayOfWeekVn(+Converter)
+│   └── utils/         # CookieUtil, CryptoUtil, HeaderUtil, SortUtils
+├── auth/              # AuthenticationController, StudentPasswordController; AuthenticationService(+Impl), RefreshTokenService;
+│                      # RefreshToken, TokenBlacklist; LoginRequest, RegisterRequest, LoginResponse, UserResponse…
+├── user/              # StudentProfileController, AdminStudentController; UserService; User, Role; StudentSpecification
+├── catalog/           # LanguageController; Language, Level
+├── teacher/           # AdminTeacherController; TeacherService; Teacher; TeacherSpecification; TeacherRequest…
+├── room/              # AdminRoomController; Room
+├── course/            # CourseController (công khai), AdminCourseController; Course, CourseFormat; CourseSpecification
+├── clazz/             # ("class" là từ khóa Java) ClassController, AdminClassController; ClassService;
+│                      # ClassEntity, ClassSchedule, ClassStatus, TimeOfDay; ClassSpecification
+├── registration/      # StudentRegistrationController, AdminRegistrationController;
+│                      # RegistrationService, RegistrationAdminService, RegistrationEligibilityChecker;
+│                      # Registration, RegistrationStatus; RegistrationSpecification; job/RegistrationLifecycleJob
+├── statistics/        # AdminStatisticsController; StatisticsService; StatisticsRepository (JPQL tổng hợp)
+├── studenthome/       # StudentHomeController; StudentHomeService (không có repository riêng)
+└── notification/      # NotificationController; Notification
 ```
 
 `studenthome` không có repository riêng: nó là feature tổng hợp, chỉ gọi `RegistrationService`, `ClassService`, `NotificationService`.
@@ -176,7 +135,7 @@ com.hnv.racodesk
   "fieldErrors": [ { "field": "email", "message": "Nhập email dạng ten@domain.com" } ],
   "timestamp": "2026-12-14T15:30:00+07:00" }
 ```
-`warnings` dùng cho các trường hợp D4, D5: vẫn thành công nhưng FE cần hiển thị cảnh báo.
+`warnings` luôn là `[]` (trước đây dành cho cảnh báo trùng lịch; nay các trường hợp đó bị chặn bằng lỗi). Trường vẫn giữ để mở rộng.
 
 ### 4.2. Bảng mã lỗi (`ErrorCode`)
 
@@ -215,7 +174,7 @@ com.hnv.racodesk
 ### 4.3. `GlobalExceptionHandler` — các ánh xạ bắt buộc
 - `BusinessException` → theo `ErrorCode`.
 - `MethodArgumentNotValidException`, `ConstraintViolationException`, `HttpMessageNotReadableException` → 400 `VALIDATION_ERROR` + `fieldErrors`.
-- `ObjectOptimisticLockingFailureException` → 409 `CONCURRENT_UPDATE` (nếu service đã hết lượt thử lại).
+- `ObjectOptimisticLockingFailureException` → 409 `CONCURRENT_UPDATE` (không có vòng thử lại).
 - `DataIntegrityViolationException` → đọc tên constraint (lớp `ConstraintNames`) để trả mã đúng thay vì 500:
 
 | Constraint trong DB | Mã lỗi |
@@ -223,7 +182,7 @@ com.hnv.racodesk
 | `uk_users_email` / `uk_users_phone` | `EMAIL_EXISTS` / `PHONE_EXISTS` |
 | `uk_courses_code` / `uk_classes_code` | `COURSE_CODE_EXISTS` / `CLASS_CODE_EXISTS` |
 | `uk_registrations_active` | `ALREADY_REGISTERED` |
-| `uk_registrations_code` | (service tự thử lại, không lộ ra ngoài) |
+| `uk_registrations_code` | chưa ánh xạ → 500 `INTERNAL_ERROR` |
 | `chk_classes_count` | `CLASS_FULL` (lưới an toàn cuối cùng) |
 | `fk_*` khi xóa | `*_HAS_*` tương ứng |
 
@@ -257,19 +216,11 @@ com.hnv.racodesk
 | Lưu ở DB | Không (chỉ `jti` khi bị thu hồi → `token_blacklist`) | `refresh_tokens.token_hash` = SHA-256 |
 
 ### 5.2. Luồng
-- **`POST /api/auth/login`** (`identifier` = email hoặc SĐT, `password`):
-  1. Chuẩn hóa: email `trim().toLowerCase()`, SĐT bỏ khoảng trắng.
-  2. Không tìm thấy user **hoặc** sai mật khẩu → cùng một lỗi `INVALID_CREDENTIALS` (không tiết lộ tài khoản có tồn tại hay không). Vẫn chạy `passwordEncoder.matches` với một hash giả khi không tìm thấy user để thời gian phản hồi như nhau.
-  3. `is_active = false` → `ACCOUNT_LOCKED` (kiểm tra **sau** khi mật khẩu đúng).
-  4. Tạo dòng `refresh_tokens`, phát access token có `sid` = id dòng đó.
-- **`POST /api/auth/refresh`** (đọc cookie):
-  1. Tìm theo hash. Không thấy hoặc hết hạn → `TOKEN_INVALID`, xóa cookie.
-  2. Dòng đã có `revoked_at` **và** `replaced_by_id`, bị dùng lại sau quá **10 giây** kể từ lúc xoay vòng → coi là bị đánh cắp: `REFRESH_TOKEN_REUSED`, thu hồi **toàn bộ** refresh token của user. (Trong 10 giây đầu chỉ trả `TOKEN_INVALID` để tránh đăng xuất oan khi 2 tab cùng refresh.)
-  3. Hợp lệ → xoay vòng trong 1 transaction: tạo dòng mới, dòng cũ set `revoked_at` + `replaced_by_id`, phát access token mới (`sid` mới) + cookie mới.
-  4. Kiểm tra lại `users.is_active`; bị khóa thì `ACCOUNT_LOCKED`.
-- **`POST /api/auth/logout`**: được gọi kể cả khi access token đã hết hạn. Có access token hợp lệ → thêm `jti` vào `token_blacklist` (`expires_at` = `exp`, `reason = LOGOUT`). Có cookie refresh → set `revoked_at`. Luôn xóa cookie, luôn trả 200 (logout là idempotent).
-- **`POST /api/auth/register`**: chỉ tạo `role = STUDENT`, sinh `code` dạng `HV` + 6 số tăng dần (xem edge case A8). Tài khoản STAFF chỉ có qua seed hoặc nhân viên tạo.
-- **Đổi mật khẩu** (`PUT /api/student/password`): kiểm tra mật khẩu cũ, mật khẩu mới ≥ 8 ký tự và khác mật khẩu cũ → blacklist `jti` hiện tại (`PASSWORD_CHANGED`) + thu hồi mọi refresh token của user → FE phải đăng nhập lại.
+- **`POST /api/auth/login`** (`identifier` = email hoặc SĐT, `password`): không thấy user **hoặc** sai mật khẩu → cùng `INVALID_CREDENTIALS`; `is_active = false` → `ACCOUNT_LOCKED` (kiểm sau khi mật khẩu đúng). Trả `accessToken` trong body; refresh token (UUID thô) đặt vào cookie HttpOnly `refreshToken` (path `/api/auth`), DB chỉ lưu SHA-256.
+- **`POST /api/auth/refresh-token`** (cookie): tìm theo hash; không thấy → `TOKEN_INVALID`; hết hạn → `TOKEN_EXPIRED` (và xóa dòng); tài khoản bị khóa → `ACCOUNT_LOCKED`; hợp lệ → access token mới. **Refresh token không xoay vòng**.
+- **`POST /api/auth/logout`**: gọi được cả khi access token đã hết hạn. Có access token hợp lệ → thêm `jti` vào `token_blacklist` (`LOGOUT`); có cookie → xóa dòng refresh token; luôn xóa cookie, luôn 200.
+- **`POST /api/auth/register`**: chỉ tạo `STUDENT`, mã `HV` + 6 số tăng dần (xem edge case A8).
+- **Đổi mật khẩu** (`PUT /api/student/password`): kiểm mật khẩu cũ, mới ≥ 8 ký tự và khác cũ → blacklist `jti` hiện tại (`PASSWORD_CHANGED`) + xóa mọi refresh token → FE phải đăng nhập lại.
 
 ### 5.3. `JwtAuthenticationFilter` (mỗi request)
 1. Không có header `Authorization: Bearer` → đi tiếp (endpoint công khai), hoặc 401 nếu endpoint yêu cầu đăng nhập.
@@ -291,7 +242,7 @@ http.authorizeHttpRequests(a -> a
 - 401/403 trả về đúng định dạng JSON ở 4.1 qua `RestAuthenticationEntryPoint` và `RestAccessDeniedHandler`.
 
 ### 5.5. Job dọn `token_blacklist`
-Dùng `@Scheduled(cron = "0 0 * * * *", zone = "Asia/Ho_Chi_Minh")` gọi `deleteByExpiresAtBefore(now)`, **hoặc** EVENT `ev_cleanup_token_blacklist` đã có trong `lingocenter.sql`. Chọn một, không dùng cả hai.
+Dọn bằng EVENT MySQL `ev_cleanup_token_blacklist` (có trong `database/racodesk.sql`, cần `SET GLOBAL event_scheduler = ON`). Không có `@Scheduled` cho việc này trong Spring.
 
 ---
 
@@ -434,32 +385,7 @@ List<CourseOpenCount> countAccepting(Collection<Long> ids, LocalDate today);
 | 6 | Lịch lớp này trùng lớp học viên đang có đơn `PENDING`/`CONFIRMED` (cùng thuật toán 7.1, so theo học viên) | **Chặn** `STUDENT_SCHEDULE_CONFLICT` (409) |
 | 7 | Học viên đang có đơn hiệu lực ở lớp khác **cùng khóa** | **Chặn** `SAME_COURSE_REGISTERED` (409) |
 
-**`createRegistration`** — vì sao phải tách 2 lớp:
-`DataIntegrityViolationException` xảy ra **bên trong** một `@Transactional` sẽ đánh dấu transaction đó rollback-only, không thể thử lại trong cùng transaction. Nên:
-```java
-// RegistrationService (KHÔNG @Transactional): vòng thử lại khi trùng MÃ đơn
-public CreateRegistrationResult register(Long studentId, Long classId) {
-    for (int attempt = 1; attempt <= 5; attempt++) {
-        try {
-            return registrationTxService.createOnce(studentId, classId); // @Transactional(REQUIRES_NEW)
-        } catch (DataIntegrityViolationException e) {
-            String c = ConstraintNames.of(e);
-            if (ConstraintNames.REGISTRATION_CODE.equals(c)) continue;          // trùng mã → sinh mã khác
-            if (ConstraintNames.REGISTRATION_ACTIVE.equals(c))
-                throw new BusinessException(ErrorCode.ALREADY_REGISTERED);        // double-click / 2 tab
-            throw e;
-        }
-    }
-    throw new BusinessException(ErrorCode.INTERNAL_ERROR);
-}
-
-// RegistrationTxService.createOnce (@Transactional)
-//   1. eligibility = checker.check(studentId, classId) → lỗi thì ném, cảnh báo thì giữ lại
-//   2. reg = new Registration(code = codeGenerator.registrationCode(today), status = PENDING, registeredAt = now)
-//   3. repository.saveAndFlush(reg)   // flush ngay để UNIQUE nổ trong lần thử này
-//   4. return { code, status, warnings }
-```
-Bước 5 trong bảng trên chỉ là kiểm tra sớm để báo lỗi đẹp; **thứ thực sự chặn** đặt trùng lớp là `uk_registrations_active` trong DB (2 request song song đều qua bước 5, nhưng chỉ một bản ghi lưu được).
+**`register`** (`RegistrationServiceImpl`): gọi `checker.check` → ném nếu bị chặn → tạo `Registration` `PENDING` với mã `DK-YYYYMMDD-XXXXX` → `saveAndFlush`. `uk_registrations_active` nổ thì `GlobalExceptionHandler` đổi thành `ALREADY_REGISTERED` (bấm đúp / hai tab). Bước 5 trong bảng trên chỉ là kiểm tra sớm để báo lỗi đẹp; **thứ thực sự chặn** đặt trùng lớp là ràng buộc DB.
 
 **Không** tăng `confirmedCount` khi đăng ký (D1), nên tạo đơn không cần khóa lớp.
 
@@ -476,35 +402,15 @@ Bước 5 trong bảng trên chỉ là kiểm tra sớm để báo lỗi đẹp;
 
 ### 7.5. `registration` — Xác nhận (nhân viên): bài toán "slot cuối cùng"
 
-```java
-// RegistrationApprovalService (KHÔNG @Transactional) — thử lại khi xung đột version của LỚP
-public RegistrationDto confirm(Long registrationId, Long staffId) {
-    for (int attempt = 1; attempt <= 3; attempt++) {
-        try {
-            return approvalTx.confirmOnce(registrationId, staffId);   // @Transactional
-        } catch (ObjectOptimisticLockingFailureException e) {
-            if (e.getPersistentClass() == Registration.class)          // đơn vừa bị người khác xử lý
-                throw new BusinessException(ErrorCode.CONCURRENT_UPDATE);
-            // lớp vừa có người khác cập nhật (thường là duyệt đơn khác) → đọc lại và thử lại
-        }
-    }
-    throw new BusinessException(ErrorCode.CONCURRENT_UPDATE);
-}
+`RegistrationAdminServiceImpl.confirm` (một `@Transactional`, **không** có vòng thử lại):
+1. Đọc đơn, phải đang `PENDING` (`INVALID_REGISTRATION_STATE`).
+2. `hôm nay > startDate` → `CLASS_ALREADY_STARTED`.
+3. `clazz.increaseConfirmed()` — ném `CLASS_FULL` nếu `confirmedCount >= maxStudents`.
+4. `registration.confirm(staff, now)`, `flush`.
 
-// confirmOnce (@Transactional)
-Registration r = registrationRepository.findById(id).orElseThrow(NOT_FOUND);
-if (r.getStatus() != PENDING) throw INVALID_REGISTRATION_STATE;
-ClassEntity c = r.getClazz();
-if (today.isAfter(c.getStartDate())) throw CLASS_ALREADY_STARTED;
-c.increaseConfirmed();          // ném CLASS_FULL nếu confirmedCount >= maxStudents
-r.confirm(staffId, now);        // status = CONFIRMED, processedBy, processedAt
-// commit: UPDATE classes ... WHERE id=? AND version=?  → người đến sau 0 dòng → OptimisticLock
-//         UPDATE registrations ... WHERE id=? AND version=?
-```
+**Vì sao chặn được:** cả hai nhân viên duyệt hai đơn khác nhau của lớp `24/25` đều UPDATE **cùng một dòng lớp** với `@Version`. Người thứ hai thấy version đã đổi → `ObjectOptimisticLockingFailureException` → `GlobalExceptionHandler` trả 409 `CONCURRENT_UPDATE`; nếu đọc sau khi người kia commit thì gặp `CLASS_FULL`. Lưới an toàn cuối là `chk_classes_count`. Test: `RegistrationIntegrationTest.lastSeat_twoStaffConfirmInParallel_onlyOneWins` (đúng một 200 và một 409, `confirmed_count` = 1).
 
-**Vì sao chặn được:** cả 2 nhân viên duyệt 2 đơn khác nhau của lớp `24/25` đều phải UPDATE **cùng một dòng `classes`** (tăng `confirmed_count`). Người commit sau bị lệch `version` → service đọc lại → thấy `25/25` → `CLASS_FULL`. Nếu vì lý do nào đó code bị sửa sai, ràng buộc `chk_classes_count` trong DB vẫn chặn vượt sĩ số.
-
-**Không** kiểm tra `isOpen` khi xác nhận: `isOpen` chỉ chặn đơn **mới**; đơn đã nộp trước khi đóng vẫn được duyệt.
+**Không** kiểm tra `isOpen` khi xác nhận: `isOpen` chỉ chặn đơn **mới**; đơn đã nộp trước khi đóng lớp vẫn được duyệt.
 
 ### 7.6. `registration` — Từ chối (nhân viên)
 - Chỉ đơn `PENDING`; `reason` bắt buộc, `trim()` không rỗng, tối đa 255 ký tự (khớp `chk_registrations_reject`).
@@ -610,8 +516,8 @@ Mỗi dòng ghi: tình huống → cách xử lý → nơi xử lý. Các dòng 
 | A4 | Tài khoản bị khóa đăng nhập / đang dùng | Đăng nhập → `ACCOUNT_LOCKED`; đang dùng: refresh tiếp theo bị chặn, access token còn lại hết hạn trong ≤ 15 phút | AuthService |
 | A5 | Access token hết hạn khi đang thao tác | Trả `TOKEN_EXPIRED`; FE gọi refresh 1 lần rồi gửi lại request | Filter |
 | A6 | ⚡ 2 tab cùng refresh bằng một refresh token | Tab thứ 2 trong 10 giây → `TOKEN_INVALID` (không bị coi là đánh cắp); FE xếp hàng các request khi đang refresh | RefreshTokenService |
-| A7 | Refresh token cũ bị dùng lại sau khi đã xoay vòng | `REFRESH_TOKEN_REUSED`, thu hồi toàn bộ phiên của user | RefreshTokenService |
-| A8 | ⚡ Sinh mã học viên `HV` + số tăng dần trùng nhau | Lấy `max(code)` rồi +1 trong transaction; `uk_users_code` chặn → thử lại tối đa 3 lần | UserService |
+| A7 | Refresh token đã đăng xuất / bị thu hồi | Dòng bị xóa nên `TOKEN_INVALID` (401). Không xoay vòng, không có `REFRESH_TOKEN_REUSED` | RefreshTokenService |
+| A8 | ⚡ Sinh mã học viên `HV` + số tăng dần trùng nhau | Lấy `max(code)` rồi +1; `uk_users_code` chặn, `GlobalExceptionHandler` trả 409 `CONCURRENT_UPDATE` (người dùng đăng ký lại), không thử lại | AuthenticationServiceImpl |
 | A9 | Đăng xuất khi access token đã hết hạn | Vẫn thu hồi refresh token qua cookie, trả 200 | AuthController |
 | A10 | Đổi mật khẩu trùng mật khẩu cũ / sai mật khẩu cũ | `VALIDATION_ERROR` với `fieldErrors` tương ứng | UserService |
 | A11 | Học viên gọi API `/api/admin/**` | 403 `FORBIDDEN` | SecurityConfig |
@@ -653,7 +559,7 @@ Mỗi dòng ghi: tình huống → cách xử lý → nơi xử lý. Các dòng 
 | C5 | Đăng ký lớp đã ngừng nhận / đã khai giảng / khóa bị xóa | `CLASS_NOT_OPEN` / `CLASS_ALREADY_STARTED` / `NOT_FOUND` | EligibilityChecker |
 | C6 | Lịch lớp mới trùng lớp mình đang học | **Không cho đăng ký**: 409 `STUDENT_SCHEDULE_CONFLICT`, message nêu mã lớp bị trùng (D4) | EligibilityChecker |
 | C7 | Đăng ký 2 lớp khác nhau của cùng một khóa | **Không cho đăng ký**: 409 `SAME_COURSE_REGISTERED` (D5) | EligibilityChecker |
-| C8 | ⚡ Trùng mã đơn `DK-…` ngẫu nhiên | Bắt `uk_registrations_code`, sinh mã khác, thử lại tối đa 5 lần trong transaction mới | RegistrationService |
+| C8 | ⚡ Trùng mã đơn `DK-…` ngẫu nhiên | `uk_registrations_code` chặn; hiện trả `INTERNAL_ERROR`, chưa thử lại (xác suất cực thấp) | CodeGenerator |
 | C9 | Tài khoản STAFF gọi API đăng ký | 403 (chỉ `ROLE_STUDENT`) | SecurityConfig |
 | C10 | `classId` không tồn tại / không phải số | 404 / 400 | Controller, Service |
 | C11 | Đăng ký đúng lúc nửa đêm ngày khai giảng | So sánh theo `LocalDate.now(clock)` múi `Asia/Ho_Chi_Minh`, không theo giờ client | EligibilityChecker |
@@ -670,11 +576,11 @@ Mỗi dòng ghi: tình huống → cách xử lý → nơi xử lý. Các dòng 
 ### E. Duyệt / Từ chối (nhân viên)
 | # | Tình huống | Xử lý | Nơi |
 |---|---|---|---|
-| E1 | ⚡ **Slot cuối**: lớp `24/25`, 2 nhân viên duyệt 2 đơn cùng lúc | `@Version` trên `ClassEntity` + thử lại → đơn 1 `CONFIRMED`, đơn 2 `CLASS_FULL`; lớp dừng ở `25/25` | RegistrationApprovalService |
-| E2 | ⚡ 2 nhân viên cùng duyệt **cùng một đơn** | `@Version` trên `Registration` → người sau `CONCURRENT_UPDATE` | RegistrationApprovalService |
-| E3 | Duyệt đơn không còn `PENDING` | `INVALID_REGISTRATION_STATE` | RegistrationApprovalService |
-| E4 | Duyệt khi lớp đã quá ngày khai giảng | `CLASS_ALREADY_STARTED` | RegistrationApprovalService |
-| E5 | Duyệt đơn của lớp đã ngừng nhận đăng ký | **Cho phép** (đơn nộp trước khi đóng) | RegistrationApprovalService |
+| E1 | ⚡ **Slot cuối**: lớp `24/25`, 2 nhân viên duyệt 2 đơn cùng lúc | `@Version` trên `ClassEntity`: một bên thắng, bên kia nhận `CONCURRENT_UPDATE` (409) hoặc `CLASS_FULL`; `chk_classes_count` là lưới cuối. Không có vòng thử lại | RegistrationAdminServiceImpl |
+| E2 | ⚡ 2 nhân viên cùng duyệt **cùng một đơn** | `@Version` trên `Registration` → người sau `CONCURRENT_UPDATE` | RegistrationAdminService |
+| E3 | Duyệt đơn không còn `PENDING` | `INVALID_REGISTRATION_STATE` | RegistrationAdminService |
+| E4 | Duyệt khi lớp đã quá ngày khai giảng | `CLASS_ALREADY_STARTED` | RegistrationAdminService |
+| E5 | Duyệt đơn của lớp đã ngừng nhận đăng ký | **Cho phép** (đơn nộp trước khi đóng) | RegistrationAdminService |
 | E6 | Từ chối không có lý do / lý do toàn khoảng trắng / quá 255 ký tự | `VALIDATION_ERROR` | DTO validator |
 | E7 | Học viên bị khóa tài khoản trong lúc đơn còn chờ | Vẫn cho nhân viên duyệt hoặc từ chối; không tự động thay đổi | — |
 | E8 | Thu tiền rồi mới bấm Xác nhận, lúc đó lớp đã đầy | Quy trình quầy: **bấm Xác nhận trước** (D3). Lỗi `CLASS_FULL` hiện rõ để nhân viên không thu tiền | Quy trình + FE |
@@ -686,7 +592,7 @@ Mỗi dòng ghi: tình huống → cách xử lý → nơi xử lý. Các dòng 
 | F2 | Lớp kết thúc | Job chuyển `CONFIRMED` → `COMPLETED` | RegistrationLifecycleJob |
 | F3 | Server tắt qua đêm, job không chạy | Chạy bù khi khởi động; job idempotent | RegistrationLifecycleJob |
 | F4 | Chạy nhiều instance server | Job có thể chạy trùng nhưng vô hại vì idempotent; nếu cần, thêm ShedLock | Ghi chú |
-| F5 | Server đặt múi giờ UTC | Mọi so sánh dùng `Clock` múi `Asia/Ho_Chi_Minh`; JDBC đặt `jdbc.time_zone` | ClockConfig |
+| F5 | Server đặt múi giờ UTC | Mọi so sánh dùng `Clock` múi `Asia/Ho_Chi_Minh`. **Không** đặt `hibernate.jdbc.time_zone` (làm lệch cột `TIME` 1 giờ) | ClockConfig |
 
 ### G. Tìm kiếm & thống kê
 | # | Tình huống | Xử lý | Nơi |
@@ -705,35 +611,18 @@ Mỗi dòng ghi: tình huống → cách xử lý → nơi xử lý. Các dòng 
 1. **Không lưu học phí tại thời điểm đăng ký.** Đổi học phí khóa sẽ đổi giá hiển thị ở mọi đơn cũ. Cách khắc phục nếu cần: thêm cột `fee_snapshot` vào `registrations`.
 2. **Không quản lý thanh toán** (D3). "Đã xác nhận" được hiểu là đã đóng tiền.
 3. **Tiến độ học** tính theo lịch, không có điểm danh, không trừ ngày nghỉ lễ.
-4. **Đổi mật khẩu / khóa tài khoản** không chặn ngay access token trên thiết bị khác; chúng tự hết hạn trong tối đa 15 phút.
+4. **Khóa tài khoản** không chặn ngay access token đang có trên thiết bị khác (tự hết hạn tối đa 15 phút); đổi mật khẩu và đăng xuất thì có (blacklist `jti`). **Refresh token không xoay vòng** và không có phát hiện dùng lại; `TOKEN_REVOKED`/`REFRESH_TOKEN_REUSED` có trong `ErrorCode` nhưng chưa dùng.
 5. **Đơn chờ không giữ chỗ** (D1) nên có thể có nhiều đơn chờ hơn số chỗ còn lại; nhân viên xử lý theo thứ tự thời gian đăng ký.
+6. **Mã đơn `DK-…` trùng ngẫu nhiên** (xác suất cực thấp) trả `INTERNAL_ERROR`, chưa thử lại.
 
 ---
 
-## 11. Kế hoạch kiểm thử tối thiểu
+## 11. Kiểm thử
 
-**Unit test**
-- `ScheduleCalculator`: `computeEndDate` (lớp T7-CN, lớp bắt đầu giữa tuần), `overlaps` (giáp ranh, lồng nhau, trùng hoàn toàn), `completedSessions` (trước khai giảng = 0, sau kết thúc = tổng số buổi).
-- `ScheduleConflictChecker`: các trường hợp B9–B13.
-- `RegistrationEligibilityChecker`: từng dòng trong bảng 7.3.
-- `ClassEntity.increaseConfirmed/decreaseConfirmed`: biên 0 và `maxStudents`.
-
-**Integration test (Testcontainers MySQL, dữ liệu seed của `lingocenter.sql`)**
-- ⚡ **E1:** lớp `IELTS-K14-02` (24/25) có 2 đơn chờ. Dùng `ExecutorService` 2 luồng + `CountDownLatch` gọi `confirm` cùng lúc → đúng 1 thành công, 1 `CLASS_FULL`, `confirmed_count = 25`.
-- ⚡ **C1:** 10 luồng cùng đăng ký một lớp cho cùng một học viên → đúng 1 đơn được tạo, 9 lỗi `ALREADY_REGISTERED`.
-- ⚡ **B14:** 2 luồng cùng tạo 2 lớp trùng lịch cho cùng giảng viên → đúng 1 lớp được tạo.
-- ⚡ **D4:** hủy và xác nhận cùng lúc trên một đơn → `confirmed_count` cuối cùng khớp đúng trạng thái đơn.
-- Luồng JWT: login → gọi API → logout → dùng lại access token cũ phải bị 401 `TOKEN_REVOKED`; refresh token cũ dùng lại sau xoay vòng → `REFRESH_TOKEN_REUSED`.
-- Phân quyền: học viên gọi `/api/admin/**` → 403; học viên A hủy đơn của B → 404.
-- Job: đặt `Clock` sang ngày khai giảng → đơn `PENDING` thành `CANCELLED`; sang sau `endDate` → `CONFIRMED` thành `COMPLETED`.
+Test thật nằm ở `backend/racodesk/src/test/java/com/hnv/racodesk/` — **50 test tích hợp** chạy trên MySQL thật (schema `racodesk`), không dùng H2/Testcontainers. Danh sách và cách chạy: [`TESTING.md`](TESTING.md). Các kịch bản đồng thời đã có: hai nhân viên cùng xác nhận slot cuối (đúng 1 thành công, `confirmed_count` không vượt sĩ số), sửa lớp với `version` cũ bị từ chối, đăng ký trùng bị chặn, job vòng đời đơn.
 
 ---
 
-## 12. Thứ tự triển khai (dành cho AI Agent)
-1. **Nền tảng:** khởi tạo dự án, Flyway `V1__init.sql` + `V2__seed.sql` từ `lingocenter.sql`, `common/` (response, `ErrorCode`, `GlobalExceptionHandler`, `ClockConfig`, `SpecUtils`, `ScheduleCalculator`, `CodeGenerator`).
-2. **Bảo mật:** `auth` + `common/security` (JWT, filter, blacklist, refresh xoay vòng), `SecurityConfig`. Test luồng đăng nhập → refresh → đăng xuất.
-3. **Danh mục:** `catalog`, `teacher`, `room`, `notification`.
-4. **Đào tạo:** `course` (+ Specification), `clazz` (+ `ScheduleConflictChecker`, khóa bi quan, Specification).
-5. **Đăng ký:** `registration` (đăng ký, hủy, duyệt, từ chối, job) + các test đồng thời ⚡.
-6. **Tổng hợp:** `statistics`, `studenthome`, `user` (hồ sơ, danh sách học viên).
-7. **Hoàn thiện:** Swagger mô tả từng mã lỗi, chạy toàn bộ test, đối chiếu từng màn hình trong FRONTEND.md với API ở mục 6.
+## 12. Lịch sử triển khai
+
+Thứ tự đã làm: nền tảng (`common/`, `ErrorCode`, `GlobalExceptionHandler`, `Clock`) → bảo mật (`auth`, JWT, blacklist) → danh mục (`catalog`, `teacher`, `room`, `notification`) → `course`, `clazz` → `registration` + job → `statistics`, `studenthome`, `user` → CRUD giảng viên → chặn trùng lịch / cùng khóa cho học viên. Không còn việc triển khai dở ngoài các mục "Giới hạn đã biết" ở trên.

@@ -10,7 +10,6 @@ import com.hnv.racodesk.auth.entity.TokenBlacklistReason;
 import com.hnv.racodesk.auth.repository.TokenBlacklistRepository;
 import com.hnv.racodesk.auth.service.AuthenticationService;
 import com.hnv.racodesk.common.exception.BusinessException;
-import com.hnv.racodesk.common.exception.ConstraintNames;
 import com.hnv.racodesk.common.exception.ErrorCode;
 import com.hnv.racodesk.security.jwt.JwtProvider;
 import com.hnv.racodesk.user.entity.Role;
@@ -23,7 +22,6 @@ import java.time.LocalDateTime;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -67,27 +65,15 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         if (userRepository.existsByEmail(email)) throw new BusinessException(ErrorCode.EMAIL_EXISTS);
         if (userRepository.existsByPhone(phone)) throw new BusinessException(ErrorCode.PHONE_EXISTS);
 
-        String passwordHash = passwordEncoder.encode(request.getPassword());
-        // Không @Transactional: lỗi trùng ràng buộc làm transaction rollback-only nên phải thử lại ở ngoài.
-        for (int attempt = 1; attempt <= 3; attempt++) {
-            User user = new User();
-            user.setCode(nextStudentCode());
-            user.setFullName(request.getFullName().trim());
-            user.setEmail(email);
-            user.setPhone(phone);
-            user.setPasswordHash(passwordHash);
-            user.setRole(Role.STUDENT);
-            try {
-                return UserResponse.from(userRepository.saveAndFlush(user));
-            } catch (DataIntegrityViolationException e) {
-                String constraint = ConstraintNames.of(e);
-                if (ConstraintNames.USERS_CODE.equals(constraint)) continue; // 2 người đăng ký cùng lúc trùng mã HV
-                if (ConstraintNames.USERS_EMAIL.equals(constraint)) throw new BusinessException(ErrorCode.EMAIL_EXISTS);
-                if (ConstraintNames.USERS_PHONE.equals(constraint)) throw new BusinessException(ErrorCode.PHONE_EXISTS);
-                throw e;
-            }
-        }
-        throw new BusinessException(ErrorCode.INTERNAL_ERROR);
+        User user = new User();
+        user.setCode(nextStudentCode());
+        user.setFullName(request.getFullName().trim());
+        user.setEmail(email);
+        user.setPhone(phone);
+        user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
+        user.setRole(Role.STUDENT);
+        // Trùng mã/email/SĐT do đăng ký đồng thời: GlobalExceptionHandler đổi tên constraint thành mã lỗi 409.
+        return UserResponse.from(userRepository.saveAndFlush(user));
     }
 
     /** Gọi được cả khi access token đã hết hạn: lúc đó chỉ thu hồi refresh token. */

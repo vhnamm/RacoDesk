@@ -1,13 +1,12 @@
 # FRONTEND.md — Đặc tả Kiến trúc & Giao diện RacoDesk Portal / Admin (Đề 15: Hệ thống Quản lý Trung tâm Ngoại ngữ)
 
-> Tài liệu này thay thế hoàn toàn bản FRONTEND.md cũ. Khi có mâu thuẫn với code hoặc tài liệu cũ, làm theo tài liệu này.
-> Hệ màu Deep Teal `#0F766E`, font Inter, linh vật cú và layout cũ **không còn dùng nữa**.
+> Mô tả giao diện và design system **như đã xây**. Khi lệch với code, code là sự thật: sửa tài liệu cho khớp. Hệ màu chính `#2573AC`, font Red Hat Display / Instrument Sans.
 
 ---
 
 ## 0. Yêu cầu bắt buộc trước khi code
 
-1. **Làm lại từ đầu.** Không sửa chắp vá trên các layout/trang cũ. Xóa hoặc viết lại toàn bộ `StudentLayout.jsx`, `AdminLayout.jsx` và các trang trong `src/pages/` theo đặc tả bên dưới. Có thể giữ lại `src/utils/`, `src/api/`, `src/context/` nếu đúng với mục 4, nhưng phải rà lại cho khớp.
+1. **Trạng thái hiện tại:** giao diện đã được dựng theo đặc tả này và nối backend thật. Khi sửa, sửa tại chỗ theo đặc tả, không viết lại từ đầu. Mục 7 nói rõ phần nào đã/chưa kiểm tra.
 2. **Logo & linh vật lấy từ thư mục `public/`.**
    - Trước khi code, **liệt kê thư mục `public/`** và dùng đúng tên file logo đang có (VD: nếu có `public/logo.png` thì tham chiếu `"/logo.png"`).
    - Gom đường dẫn vào một chỗ: `src/constants/brand.js`
@@ -32,7 +31,7 @@
 
 ## 1. Tech Stack & Quy chuẩn Kỹ thuật
 
-- **Core:** React + Vite, **JavaScript thuần** (`.jsx` / `.js`, **KHÔNG dùng TypeScript**), Ant Design `antd` v5+, React Router v6+, Axios, `dayjs` (locale `vi`).
+- **Core:** React 19 + Vite 8, **JavaScript thuần** (`.jsx` / `.js`, **KHÔNG dùng TypeScript**), Ant Design `antd` 6, React Router 7, Axios, `dayjs` (locale `vi`).
 - **Styling:**
   - Cấu hình toàn bộ theme token và locale `vi_VN` qua `ConfigProvider` trong `src/App.jsx` (mục 3.6).
   - Dùng CSS Modules (`.module.scss`) cho layout cục bộ (Grid, Flexbox), khoảng cách và responsive.
@@ -46,27 +45,24 @@
 ## 2. Cấu trúc Thư mục Dự án
 
 ```text
-public/
-├── logo.*                    # Logo gấu mèo RacoDesk (DÙNG FILE CÓ SẴN)
-└── mascots/                  # (nếu có) linh vật gấu mèo theo từng ngôn ngữ
+public/                     # logo gấu mèo RacoDesk, linh vật
 src/
-├── api/          # axiosClient.js + authApi.js, courseApi.js, classApi.js, registrationApi.js, studentApi.js, notificationApi.js
+├── api/          # axiosClient.js, authApi.js, catalogApi.js, studentApi.js, adminApi.js
 ├── components/
-│   ├── layout/   # AppShell.jsx, Sidebar.jsx, TopHeader.jsx, StudentLayout.jsx, AdminLayout.jsx
-│   └── common/   # StatusTag.jsx, LanguageBadge.jsx, CodeText.jsx, Mascot.jsx, SectionHeader.jsx, MonthCalendar.jsx
-├── constants/    # brand.js, statuses.js, languages.js, rooms.js
-├── context/      # AuthContext.jsx, StoreContext.jsx
-├── hooks/        # useDebounce.js, useScheduleConflict.js, useCourseFilter.js
-├── mocks/        # mockData.js
+│   ├── layout/   # AppShell, Sidebar, TopHeader, StudentLayout, AdminLayout, navConfig
+│   └── common/   # StatusTag, LanguageBadge, SeatBadge, CodeText, Mascot, PageHeader, SectionHeader, MonthCalendar
+├── constants/    # brand.js, languages.js, statuses.js, schedule.js, rooms.js
+├── context/      # AuthContext.jsx
+├── hooks/        # useApi.js, useDebounce.js
 ├── pages/
-│   ├── auth/     # LoginPage.jsx, RegisterPage.jsx
-│   ├── student/  # StudentHomePage.jsx, CourseCatalogPage.jsx (+ ClassPickerDrawer.jsx), CourseDetailPage.jsx,
-│   │             # EnrolledClassesPage.jsx, StudentProfilePage.jsx
-│   └── admin/    # StaffAnalyticsPage.jsx, CourseManagePage.jsx, StaffClassesPage.jsx,
-│                 # StaffRegistrationsPage.jsx, StudentListPage.jsx
-├── routes/       # AppRoutes.jsx, ProtectedRoute.jsx
-├── styles/       # tokens.scss (biến SCSS khớp mục 3), global.scss
-└── utils/        # formatCurrency.js, formatDate.js, scheduleHelper.js, generateCode.js
+│   ├── auth/     # LoginPage, RegisterPage
+│   ├── student/  # StudentHomePage, CourseCatalogPage, CourseDetailPage, EnrolledClassesPage, StudentProfilePage,
+│   │             # RegisterConfirmModal, useRegisterClass.jsx
+│   └── admin/    # StaffAnalyticsPage, CourseManagePage, TeacherManagePage, StaffClassesPage,
+│                 # StaffRegistrationsPage, StudentListPage
+├── routes/       # AppRoutes.jsx, ProtectedRoute.jsx, homePath.js
+├── styles/       # tokens.scss, global.scss
+└── utils/        # formatCurrency, formatDate, getInitials, scheduleHelper, seatState, today
 ```
 
 ---
@@ -175,36 +171,24 @@ Dùng `antd/locale/vi_VN` và `dayjs.locale('vi')`.
 ## 4. Tầng Dữ liệu, API & Tiện ích
 
 ### 4.1. `src/utils/`
-- `formatCurrency.js`: `4500000` → `4.500.000 đ`.
-- `formatDate.js`: `DD/MM/YYYY` và `DD/MM/YYYY HH:mm`; thêm `formatRelativeDay()` trả về "Hôm nay" / "Ngày mai" / `DD/MM`.
-- `generateCode.js`: mã đăng ký `DK-YYYYMMDD-XXX` (VD: `DK-20261201-004`).
-- `scheduleHelper.js`:
-  - `checkScheduleOverlap(a, b)`: trùng ít nhất 1 thứ trong tuần **và** giao nhau khung giờ.
-  - `formatSchedule(schedule)` → `T2 · T4 · T6, 18:30` (dạng ngắn) hoặc `T2 - T4 - T6 (18:30 - 20:30) • Phòng 302` (dạng đầy đủ). Hỗ trợ đủ 7 ngày T2 → CN.
-  - `getSessionsInMonth(classes, month)` → danh sách buổi học theo ngày, dùng cho lịch Trang chủ.
+- `formatCurrency.js`: `4500000` → `4.500.000 đ`. `formatDate.js`: `DD/MM/YYYY`, `DD/MM/YYYY HH:mm`, `formatRelativeDay()`. `getInitials.js`: chữ viết tắt cho Avatar.
+- `today.js`: `TODAY` cố định **14/12/2026**, khớp BE dev (`app.fixed-date`). Đổi cả hai nơi cùng lúc.
+- `scheduleHelper.js`: `formatSchedule(schedules)` (dạng ngắn `T2 · T4 · T6, 18:30` và đầy đủ), dùng trực tiếp `schedules[]` của BE (`{dayOfWeek, dayLabel, startTime, endTime}`). Trùng lịch do **BE** quyết định, FE không tự kiểm.
+- `seatState.js`: suy ra màu/nhãn sĩ số từ `remainingSeats`/`maxStudents`.
 
 ### 4.2. `src/constants/`
-- `languages.js`: `EN` Tiếng Anh, `JA` Tiếng Nhật, `KO` Tiếng Hàn, `ZH` Tiếng Trung, `DE` Tiếng Đức (kèm key linh vật).
-- `rooms.js`: `Phòng 302`, `Phòng 201`, `Phòng 105`, `Phòng Lab 401`, `Online (Zoom)`.
-- `statuses.js`: `PENDING` Chờ xác nhận, `CONFIRMED` Đã xác nhận, `REJECTED` Từ chối, `CANCELLED` Đã hủy, `COMPLETED` Đã hoàn thành, kèm màu ở mục 3.2.
+`brand.js` (tên + logo), `languages.js` (linh vật theo mã ngôn ngữ, `DURATION_OPTIONS`, `FORMAT_LABEL`, `FORMAT_OPTIONS`), `statuses.js` (nhãn + màu trạng thái đăng ký, mục 3.2), `schedule.js` (nhãn thứ, khung giờ), `rooms.js`.
 
-### 4.3. `src/mocks/mockData.js`
-Dữ liệu thực tế tại Việt Nam, phải đủ các tình huống biên:
-- **Khóa học (`courses`)**, mỗi khóa có: `code`, `name`, `language`, `level`, `sessions` (số buổi), `hours`, `durationMonths` (2/3/4/6), `format` (Trực tiếp / Online / Hybrid), `maxStudents`, `fee`, `description`.
-  Tối thiểu: Tiếng Anh (IELTS 6.5 `ENG-IELTS-65`, TOEIC 650+, Giao tiếp công sở), Tiếng Nhật (N4, N3), Tiếng Hàn (TOPIK II), Tiếng Trung (HSK 3), Tiếng Đức (A2). Có ít nhất 1 khóa **Tạm hết lớp**.
-- **Lớp học (`classes`)**: `code` (VD: `IELTS-K14-01`), `courseId`, `teacher` (tên + học vị), `room`, `startDate`, `schedule` ({ days: ['T2','T4','T6'], start: '18:30', end: '20:30' }), `maxStudents`, `confirmedCount`, `pendingCount`, `isOpen`. Bắt buộc có:
-  - Lớp còn nhiều chỗ (`12/25`), lớp sắp đầy (`24/25`), lớp đã đầy (`25/25`).
-  - Lớp khai giảng trong tương lai (được hủy) và lớp đã qua khai giảng (chặn hủy).
-  - Lớp học cuối tuần (T7 - CN), và 2 lớp cố tình trùng giảng viên / trùng phòng để test cảnh báo.
-- **Đăng ký (`registrations`)**: đủ `PENDING`, `CONFIRMED`, `REJECTED` (có `rejectReason`), `CANCELLED`, `COMPLETED`.
-- **Học viên đăng nhập mẫu:** `HV202801 - Nguyễn Minh Anh` (2 lớp đang học, 1 lớp đã hoàn thành). **Nhân viên:** `NV202604 - Lê Hoàng Bảo`.
-- **Thông báo (`notifications`)**: ≥ 3 thông báo có `title`, `publishedAt`, `isNew`.
-- Ngày "hôm nay" của mock cố định là `14/12/2026` để lịch và các rule hủy đăng ký luôn ra kết quả đúng.
+### 4.3. Dữ liệu — không mock, không store, không mapper
+- Mỗi trang tự gọi API bằng `hooks/useApi.js`: `const { data, error, loading, reload } = useApi(() => api.x(params), [deps])`, và dùng **đúng tên trường BE trả ra** (`fullName`, `languageName`, `totalSessions`, `schedules[]`…). Tên trường xem `docs/API.md`.
+- Dữ liệu mẫu nằm trong DB (`database/racodesk.sql`), không nằm trong FE. Không có `mocks/`, `StoreContext`, `mappers.js`.
+- Chia sẻ trạng thái giữa các khối xa nhau (VD badge đơn chờ ở Sidebar) bằng sự kiện `window` `registrations:changed`, không dùng store.
 
 ### 4.4. `src/api/` & `src/context/`
-- `axiosClient.js`: `baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8080/api'`, gắn token qua request interceptor, chuẩn hóa lỗi ở response interceptor.
-- Các file `*Api.js` có cờ `USE_MOCK = true`. Khi bật, gọi qua `StoreContext` để mọi thao tác (CRUD, đăng ký, duyệt, từ chối, hủy) cập nhật giao diện ngay, chưa cần Backend.
-- `AuthContext.jsx`: `user`, `role` (`STUDENT` / `STAFF`), `login`, `logout`. `ProtectedRoute` chặn sai vai trò.
+- `axiosClient.js`: `baseURL` = `VITE_API_URL` hoặc `http://localhost:8080/api`, `withCredentials: true`; gắn `Authorization` từ `localStorage['token']`; bóc `{success, data}` nên `await api.x()` trả thẳng `data`; lỗi reject `{status, code, message, fieldErrors}`. Gặp 401 tự gọi `/auth/refresh-token` (cookie HttpOnly) **một lần** rồi gửi lại.
+- Chia theo vai trò: `authApi.js`, `catalogApi.js` (công khai), `studentApi.js`, `adminApi.js`.
+- Phân trang phía server: đọc `data.content`, `data.page.totalElements`; tham số `page` bắt đầu từ **0**.
+- `AuthContext.jsx`: `user = {id, code, fullName, email, phone, role}` (+ `dateOfBirth` cho học viên), `login`, `logout`, `updateUser`. `ProtectedRoute` chặn sai vai trò.
 
 ---
 
@@ -216,7 +200,7 @@ Dữ liệu thực tế tại Việt Nam, phải đủ các tình huống biên:
 - **Header 56px** (viền dưới 1px): logo từ `public/` (`BRAND.logo`, `40x40px`) + chữ `RacoDesk Portal` (phân hệ Học viên) hoặc `RacoDesk Admin` (phân hệ Nhân viên), font Red Hat Display 16px/700.
 - **Menu** (`padding: 12px`), dùng `<Menu mode="inline">`:
   - Học viên: nhóm `ĐÀO TẠO` gồm **Trang chủ** (`/student/home`), **Khóa học & Đăng ký lớp** (`/student/courses`), **Lớp đã đăng ký & Lịch sử** (`/student/my-registrations`), **Hồ sơ cá nhân** (`/student/profile`).
-  - Nhân viên: **Thống kê & Báo cáo** (`/admin/dashboard`), **Quản lý Khóa học** (`/admin/courses`), **Quản lý Lớp học** (`/admin/classes`), **Duyệt Đăng ký học** (`/admin/registrations`, kèm `Badge` số đơn chờ, VD `14`), **Danh sách Học viên** (`/admin/students`).
+  - Nhân viên: **Thống kê & Báo cáo** (`/admin/dashboard`), **Quản lý Khóa học** (`/admin/courses`), **Quản lý Giảng viên** (`/admin/teachers`), **Quản lý Lớp học** (`/admin/classes`), **Duyệt Đăng ký học** (`/admin/registrations`, kèm `Badge` số đơn chờ từ `/admin/registrations/counts`), **Danh sách Học viên** (`/admin/students`).
   - Nhãn nhóm: 12px/500, `#5E7085`, letter-spacing `0.04em`.
   - **Trạng thái active thống nhất cho mọi mục:** nền `#EAF3FB`, chữ `#22689C` đậm, vạch dọc 3px `#2573AC` sát mép trái.
 - Màn hình `< lg (992px)`: Sidebar ẩn, mở bằng `<Drawer placement="left">` từ nút menu trên Top Header.
@@ -273,30 +257,23 @@ Sau khi đăng nhập, học viên được chuyển vào trang này. Khoảng c
 - **Khối bộ lọc** (card trắng viền 1px, bo 8px, `Row gutter={[12, 12]}`), mỗi control có nhãn hiển thị 12px/500 phía trên (placeholder chỉ để gợi ý định dạng):
   - Hàng 1: **Tìm kiếm khóa học** (`span 8`, icon kính lúp, tìm theo tên/mã khóa, dùng `useDebounce` 300ms) | **Ngôn ngữ** (`span 4`) | **Trình độ** (`span 4`) | **Thời gian học** (`span 4`: 2 tháng, 3 tháng, 4 tháng, 6 tháng) | nút **Tìm kiếm** (Primary) + **Đặt lại** (Secondary), căn phải (`span 4`).
   - Hàng 2: **Khoảng học phí** `Từ (VNĐ)` — `Đến (VNĐ)` bằng 2 `<InputNumber>` có định dạng nghìn (`span 8`, thẳng hàng với ô tìm kiếm).
-  - Mọi `<Select>` có `allowClear`. Lọc real-time trên client (từ khóa, ngôn ngữ, trình độ, thời gian học, khoảng học phí) qua hook `useCourseFilter.js`; nút Tìm kiếm chỉ áp dụng ngay giá trị ô tìm kiếm mà không chờ debounce.
+  - Mọi `<Select>` có `allowClear`. Lọc/phân trang **phía server** qua `GET /courses` (tham số `keyword, languageId, levelId, durationMonths, feeMin, feeMax`); ô tìm kiếm dùng `useDebounce` 300ms.
   - Validate khoảng học phí khi rời ô (blur): nếu `Từ > Đến`, hiện lỗi *Học phí "Từ" phải nhỏ hơn hoặc bằng "Đến"* dưới ô; lỗi biến mất ngay khi người dùng sửa.
   - Dòng đếm kết quả phía trên lưới: *Tìm thấy 6 khóa học*.
 - **Lưới khóa học** (`Col xs=24 md=12 xl=8`, gutter 24px):
   - Card `position: relative; overflow: hidden`. Ở góc trên phải có **họa tiết vector mũ tốt nghiệp chìm** (màu `#2573AC`, `opacity: 0.06`, `rotate(-12deg)`, `pointer-events: none`, `aria-hidden`); nội dung card `position: relative; z-index: 1`.
   - **Không** gắn logo/linh vật nhỏ ở góc card.
-  - Cấu trúc: `LanguageBadge` *Tiếng Anh • IELTS 6.5+* + `CodeText` `ENG-IELTS-65` → tên khóa học (16px/600) → lưới 2 cột **Trạng thái lớp** (*Đang mở 3 lớp* xanh lá / *Tạm hết lớp* đỏ) | **Hình thức học** (*Trực tiếp* / *Online* / *Hybrid*) → footer (viền trên 1px): học phí `4.500.000 đ` (Red Hat Display 18px/700, `#2573AC`) bên trái + nút **Xem lớp & Đăng ký** bên phải (mở Drawer chọn lớp). Bấm vào tên khóa học sẽ mở trang Chi tiết khóa học.
-  - Khóa *Tạm hết lớp*: nút vẫn bấm được và mở Drawer, trong Drawer hiện danh sách rỗng *Hiện chưa có lớp mở tuyển sinh*.
+  - Cấu trúc: `LanguageBadge` *Tiếng Anh • IELTS 6.5+* + `CodeText` `ENG-IELTS-65` → tên khóa học (16px/600) → lưới 2 cột **Trạng thái lớp** (*Đang mở 3 lớp* xanh lá / *Tạm hết lớp* đỏ) | **Hình thức học** (*Trực tiếp* / *Online* / *Hybrid*) → footer (viền trên 1px): học phí `4.500.000 đ` (Red Hat Display 18px/700, `#2573AC`) bên trái + nút **Xem lớp & Đăng ký** bên phải (mở trang Chi tiết khóa học). Bấm vào tên khóa học sẽ mở trang Chi tiết khóa học.
+  - Khóa *Tạm hết lớp*: nút vẫn bấm được và mở trang Chi tiết, nơi bảng lớp hiện rỗng *Hiện chưa có lớp mở tuyển sinh*.
 - Không có kết quả: *Không có khóa học nào khớp bộ lọc* + nút **Xóa bộ lọc**.
 
-#### 3. `ClassPickerDrawer.jsx` — Drawer Chọn lớp (mở trên nền Danh mục)
-- Nền: trang Danh mục, card khóa học đang chọn có viền `#2573AC`; lớp phủ `rgba(15, 23, 42, 0.2)`.
-- `<Drawer placement="right" width={680}>`, viền trái 1px:
-  - **Header:** tên khóa *Luyện thi IELTS Intensive 6.5* + badge mã `ENG-IELTS-65` bên trái; nút đóng `X` bên phải (`aria-label="Đóng"`).
-  - **Khối tóm tắt** (nền `#F8FAFC`, viền 1px, bo 8px): 2 cột **Học phí** `4.500.000 đ` | **Thời lượng** `24 buổi`; đường kẻ ngang; 1–2 dòng mô tả mục tiêu đầu ra.
-  - **Danh sách lớp đang mở tuyển sinh:** header kèm tổng số (*3 lớp*), bên dưới là các card lớp xếp dọc:
-    - Hàng trên: `CodeText` mã lớp + tên giảng viên | badge sĩ số: *Còn 5/25 chỗ* (xanh lá), *Sắp đầy (1/25 chỗ)* (vàng, khi còn ≤ 10% chỗ), *Hết chỗ (0/25)* (đỏ).
-    - Hàng dưới (viền trên 1px): lịch học `T2 - T4 - T6 (18:30 - 20:30) • Phòng 302` | khai giảng `15/12/2026` | nút **Đăng ký**.
-  - Link cuối Drawer: **Xem chi tiết khóa học** (→ trang 4).
+#### 3. Chọn lớp từ Danh mục
+Hiện **không** có `ClassPickerDrawer`: nút **Xem lớp & Đăng ký** trên thẻ khóa điều hướng sang trang Chi tiết khóa học (trang 4), nơi có bảng lớp (`GET /courses/{courseId}/classes`) và nút đăng ký. Huy hiệu sĩ số dùng `SeatBadge` + `utils/seatState.js`: *Còn N/M chỗ* (xanh), *Sắp đầy* (vàng, còn ≤ 10% chỗ), *Hết chỗ* (đỏ).
 - **Nghiệp vụ nút Đăng ký** (dùng chung với trang 4):
   - Lớp hết chỗ hoặc ngừng nhận đăng ký → nút đổi nhãn **Hết chỗ**, bị disable, kèm `Tooltip` *Lớp đã hết chỗ*.
-  - Học viên đã có đăng ký còn hiệu lực (`PENDING` / `CONFIRMED`) cho lớp này → nút đổi nhãn **Đã đăng ký**, bị disable.
-  - Lớp trùng lịch với lớp học viên đang học/chờ duyệt → vẫn cho bấm, nhưng Modal xác nhận hiện `<Alert type="warning">` nêu rõ lớp bị trùng.
-  - Bấm **Đăng ký** → `<Modal>` xác nhận (tên lớp, lịch, khai giảng, học phí), nút **Xác nhận đăng ký** → tạo phiếu `DK-...` trạng thái **Chờ xác nhận** → `message.success("Đã gửi đăng ký. Mã đăng ký: DK-20261214-001")`, nút trong danh sách chuyển sang **Đã đăng ký**.
+  - Học viên đã có đơn còn hiệu lực (`myRegistrationStatus` = `PENDING`/`CONFIRMED`) cho lớp này → nút đổi nhãn **Đã đăng ký**, bị disable.
+  - Lớp **trùng lịch** với lớp đang học/chờ duyệt (`STUDENT_SCHEDULE_CONFLICT`) hoặc **cùng khóa** với một đơn còn hiệu lực (`SAME_COURSE_REGISTERED`) → **bị chặn**: hiện `<Alert type="error">` viền đỏ (`1px solid #d9363e`) nêu lý do từ BE, không gửi đăng ký. Logic dùng chung ở `pages/student/useRegisterClass.jsx` (`getAction`, `openRegister`, `registerModal`, `blocked`, `clearBlocked`).
+  - Bấm **Đăng ký** → `RegisterConfirmModal` (tên lớp, lịch, khai giảng, học phí) → **Xác nhận đăng ký** → `POST /student/registrations` tạo đơn **Chờ xác nhận** → `message.success("Đã gửi đăng ký. Mã đăng ký: DK-…")`, nút chuyển sang **Đã đăng ký** và phát sự kiện `window` `registrations:changed` để Sidebar cập nhật số.
 
 #### 4. `CourseDetailPage.jsx` (`/student/courses/:courseId`) — Chi tiết Khóa học
 - Link **← Quay lại danh mục khóa học** (→ trang 2).
@@ -353,7 +330,7 @@ Sau khi đăng nhập, học viên được chuyển vào trang này. Khoảng c
 - **Modal Tạo / Sửa lớp học** (640px, căn giữa):
   - Form 2 cột: **Mã lớp**, **Khóa học** (`Select`), **Giảng viên** (`Select`, viền đỏ khi trùng lịch), **Phòng học** (`Select` lấy từ `rooms.js`: Phòng 302, Phòng 201, Phòng 105, Phòng Lab 401, Online (Zoom)), **Ngày khai giảng**, **Sĩ số tối đa**.
   - Hàng lịch học 2 cột: trái **Thứ trong tuần** dạng `Checkbox.Group` đủ 7 ngày (T2, T3, T4, T5, T6, T7, CN) | phải **Khung giờ** (`Select`: 18:30 - 20:30, 19:00 - 21:00, 08:30 - 11:30).
-  - **Kiểm tra trùng lịch** (`useScheduleConflict` + `checkScheduleOverlap`), chạy ngay khi đổi giảng viên/phòng/thứ/khung giờ và chạy lại khi bấm lưu:
+  - **Kiểm tra trùng lịch** bằng `POST /admin/classes/conflict-check` (BE trả `ConflictDto[]`), chạy khi đổi giảng viên/phòng/thứ/khung giờ và lại khi bấm lưu; BE cũng chặn lúc lưu (`TEACHER_SCHEDULE_CONFLICT`, `ROOM_SCHEDULE_CONFLICT`):
     - Trùng **giảng viên** → `<Alert type="error" role="alert">` *Trùng lịch giảng viên ThS. Nguyễn Hoàng Nam với lớp IELTS-K14-01 (T2-T4-T6, 18:30-20:30). Đổi lịch hoặc chọn giảng viên khác.*
     - Trùng **phòng học** (trừ Online (Zoom)) → Alert tương tự, nêu mã lớp đang dùng phòng.
     - Khi còn trùng lịch: nút **Lưu lớp học** vẫn bấm được nhưng không lưu, cuộn tới Alert và focus vào trường gây trùng.
@@ -373,10 +350,16 @@ Sau khi đăng nhập, học viên được chuyển vào trang này. Khoảng c
 - **Bảng:** **Mã HV** | **Họ và tên** | **Email** | **Số điện thoại** | **Số lớp đã đăng ký** (căn phải) | **Thao tác** (**Xem chi tiết**).
 - **Drawer chi tiết học viên** (560px): khối hồ sơ (avatar chữ cái, mã HV, liên hệ) + bảng toàn bộ lớp đã đăng ký kèm `StatusTag`.
 
+#### 12. `TeacherManagePage.jsx` (`/admin/teachers`) — Quản lý Giảng viên
+- Thanh công cụ: tìm theo tên/email/SĐT, lọc **Trạng thái** (Đang làm việc / Đã nghỉ), nút **+ Thêm giảng viên**.
+- **Bảng:** **Họ và tên** | **Email** | **Số điện thoại** | **Trạng thái** | **Số lớp** | **Thao tác** (**Sửa**, **Xóa**).
+- **Xóa** bằng `Popconfirm`; giảng viên đang có lớp bị chặn (`TEACHER_HAS_CLASSES`) — hãy chuyển sang **Đã nghỉ**. Giảng viên đã nghỉ không xuất hiện trong dropdown của form lớp học.
+- **Modal Thêm / Sửa:** Họ và tên (bắt buộc), Email, Số điện thoại (10 số bắt đầu bằng 0), công tắc Đang làm việc.
+
 ---
 
 ### 5.D. Xác thực (`src/pages/auth/`)
-- **`LoginPage.jsx` (`/login`):** bố cục 2 cột. Cột trái nền `#F8FAFC`: logo từ `public/` (64px) + tên RacoDesk + 1–2 dòng giới thiệu trung tâm. Cột phải: card form **Email hoặc Số điện thoại**, **Mật khẩu**, nút **Đăng nhập** + link **Tạo tài khoản**. Bên dưới có 2 nút phụ **Vào nhanh vai trò Học viên (Demo)** → `/student/home` và **Vào nhanh vai trò Nhân viên (Demo)** → `/admin/dashboard`.
+- **`LoginPage.jsx` (`/login`):** bố cục 2 cột. Cột trái nền `#F8FAFC`: logo từ `public/` (64px) + tên RacoDesk + 1–2 dòng giới thiệu trung tâm. Cột phải: card form **Email hoặc Số điện thoại**, **Mật khẩu**, nút **Đăng nhập** + link **Tạo tài khoản**. Gọi `POST /auth/login`, lưu `accessToken` vào `localStorage`, rồi `GET /auth/me`; `STUDENT` → `/student/home`, `STAFF` → `/admin/dashboard`. **Không** có nút "vào nhanh"; dùng tài khoản mẫu trong `README.md`.
 - **`RegisterPage.jsx` (`/register`):** **Họ và tên**, **Email**, **Số điện thoại** (10 số), **Mật khẩu**, **Xác nhận mật khẩu** + nút **Tạo tài khoản**; áp dụng quy tắc form ở trang 6.
 
 ---
@@ -390,10 +373,9 @@ Sau khi đăng nhập, học viên được chuyển vào trang này. Khoảng c
 
 ---
 
-## 7. Thứ tự Triển khai (dành cho AI Agent)
-1. **Bước 0:** Liệt kê `public/`, xác định đúng tên file logo (và linh vật nếu có), tạo `src/constants/brand.js`. Xóa layout/trang cũ không còn đúng đặc tả.
-2. **Bước 1:** `src/utils/*`, `src/constants/*`, `src/mocks/mockData.js`, `src/api/*`, `AuthContext.jsx`, `StoreContext.jsx`.
-3. **Bước 2:** Nạp font, `ConfigProvider` (mục 3.6), `styles/tokens.scss`, các component chung (`StatusTag`, `LanguageBadge`, `CodeText`, `Mascot`, `SectionHeader`, `MonthCalendar`), `AppShell` / `Sidebar` / `TopHeader`, `StudentLayout`, `AdminLayout`, `AppRoutes`, `ProtectedRoute`, `LoginPage`, `RegisterPage`.
-4. **Bước 3:** 6 màn hình Học viên theo thứ tự: Trang chủ → Danh mục khóa học + Drawer chọn lớp → Chi tiết khóa học → Lớp đã đăng ký & Lịch sử → Hồ sơ.
-5. **Bước 4:** 5 màn hình Nhân viên: Thống kê → Quản lý Khóa học → Quản lý Lớp học → Duyệt Đăng ký học → Danh sách Học viên.
-6. **Bước 5:** Chạy thử từng trang trên trình duyệt ở 1440px và 375px, đi hết các kịch bản: đăng ký → hủy → duyệt → từ chối → lớp đầy → trùng lịch. Báo lại những gì đã kiểm tra được và những gì chưa kiểm tra được.
+## 7. Hiện trạng & cách chạy thử
+
+- Toàn bộ 12 màn hình ở mục 5 đã nối với backend thật. Không còn dữ liệu giả; muốn có dữ liệu thì nạp `database/racodesk.sql` (xem `DATABASE.md`).
+- Kiểm tra tĩnh: `npm run lint` và `npm run build` phải sạch.
+- Giao diện **chưa có kiểm thử tự động trên trình duyệt**. Khi đổi giao diện, chạy thử tay ở 1440px và 375px các kịch bản: đăng ký → hủy → duyệt → từ chối → lớp đầy → trùng lịch → cùng khóa, và báo rõ phần nào chưa chạy thử.
+- Các request của nhân viên đã được kiểm bằng script gọi API thật; luồng học viên trên trình duyệt chưa được kiểm tay.
