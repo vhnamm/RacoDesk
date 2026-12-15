@@ -7,7 +7,7 @@ import { homePathOf } from '../../routes/homePath'
 import styles from './AuthPage.module.scss'
 
 export default function LoginPage() {
-  const { user, login, quickLogin } = useAuth()
+  const { user, login } = useAuth()
   const { message } = App.useApp()
   const navigate = useNavigate()
   const [submitting, setSubmitting] = useState(false)
@@ -20,7 +20,7 @@ export default function LoginPage() {
     setError('')
     try {
       const signedIn = await login(values)
-      message.success(`Xin chào ${signedIn.name}`)
+      message.success(`Xin chào ${signedIn.fullName}`)
       navigate(homePathOf(signedIn.role), { replace: true })
     } catch (err) {
       setError(err.message)
@@ -29,14 +29,9 @@ export default function LoginPage() {
     }
   }
 
-  const handleDemo = (role) => {
-    const demoUser = quickLogin(role)
-    navigate(homePathOf(demoUser.role), { replace: true })
-  }
-
   return (
     <div className={styles.page}>
-      <section className={styles.intro} aria-label="Giới thiệu LingoCenter">
+      <section className={styles.intro} aria-label="Giới thiệu RacoDesk">
         <img src={BRAND.logo} alt={BRAND.name} width={64} height={64} />
         <h1 className={styles.brandName}>{BRAND.name}</h1>
         <p className={styles.introText}>
@@ -71,14 +66,6 @@ export default function LoginPage() {
             Chưa có tài khoản? <Link to="/register">Tạo tài khoản</Link>
           </p>
 
-          <div className={styles.demo}>
-            <Button block onClick={() => handleDemo('STUDENT')}>
-              Vào nhanh vai trò Học viên (Demo)
-            </Button>
-            <Button block onClick={() => handleDemo('STAFF')}>
-              Vào nhanh vai trò Nhân viên (Demo)
-            </Button>
-          </div>
         </div>
       </section>
     </div>

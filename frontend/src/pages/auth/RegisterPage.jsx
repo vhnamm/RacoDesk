@@ -4,13 +4,11 @@ import { Link, Navigate, useNavigate } from 'react-router-dom'
 import authApi from '../../api/authApi'
 import { BRAND } from '../../constants/brand'
 import { useAuth } from '../../context/AuthContext'
-import { useStore } from '../../context/StoreContext'
 import { homePathOf } from '../../routes/homePath'
 import styles from './AuthPage.module.scss'
 
 export default function RegisterPage() {
   const { user } = useAuth()
-  const store = useStore()
   const { message } = App.useApp()
   const navigate = useNavigate()
   const [submitting, setSubmitting] = useState(false)
@@ -22,7 +20,7 @@ export default function RegisterPage() {
     setSubmitting(true)
     setError('')
     try {
-      await authApi.register(store, { name: name.trim(), email: email.trim(), phone, password })
+      await authApi.register({ fullName: name.trim(), email: email.trim(), phone, password })
       message.success('Đã tạo tài khoản. Đăng nhập để bắt đầu đăng ký lớp')
       navigate('/login', { replace: true })
     } catch (err) {
@@ -34,7 +32,7 @@ export default function RegisterPage() {
 
   return (
     <div className={styles.page}>
-      <section className={styles.intro} aria-label="Giới thiệu LingoCenter">
+      <section className={styles.intro} aria-label="Giới thiệu RacoDesk">
         <img src={BRAND.logo} alt={BRAND.name} width={64} height={64} />
         <h1 className={styles.brandName}>{BRAND.name}</h1>
         <p className={styles.introText}>Tạo tài khoản học viên để đăng ký lớp, xem lịch học và theo dõi trạng thái đăng ký.</p>

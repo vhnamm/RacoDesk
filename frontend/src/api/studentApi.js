@@ -1,9 +1,13 @@
 import axiosClient from './axiosClient'
-import { USE_MOCK } from './config'
 
 const studentApi = {
-  getAll: async (store) => (USE_MOCK ? store.students : axiosClient.get('/students')),
-  update: async (store, id, payload) => (USE_MOCK ? store.updateStudent(id, payload) : axiosClient.put(`/students/${id}`, payload)),
-  changePassword: async (store, id, payload) => (USE_MOCK ? store.changePassword(id, payload) : axiosClient.put(`/students/${id}/password`, payload)),
+  eligibility: (classId) => axiosClient.get(`/student/classes/${classId}/eligibility`),
+  register: (classId) => axiosClient.post('/student/registrations', { classId }),
+  cancel: (id) => axiosClient.post(`/student/registrations/${id}/cancel`),
+  registrations: (params) => axiosClient.get('/student/registrations', { params }), // { tab: CURRENT | HISTORY, page, size }
+  recent: (limit = 4) => axiosClient.get('/student/registrations/recent', { params: { limit } }),
+  homeSummary: () => axiosClient.get('/student/home/summary'),
+  homeClasses: (tab) => axiosClient.get('/student/home/classes', { params: { tab } }), // ONGOING | COMPLETED
+  homeSchedule: (month) => axiosClient.get('/student/home/schedule', { params: { month } }), // yyyy-MM
 }
 export default studentApi

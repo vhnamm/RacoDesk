@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { App, Button, Empty, Input, Modal, Radio, Table, Tabs } from 'antd'
 import { SearchOutlined } from '@ant-design/icons'
@@ -7,14 +7,14 @@ import CodeText from '../../components/common/CodeText'
 import StatusTag from '../../components/common/StatusTag'
 import SeatBadge from '../../components/common/SeatBadge'
 import { REJECT_REASONS } from '../../constants/statuses'
-import { formatDate, formatDateTime } from '../../utils/formatDate'
+import { formatDateTime } from '../../utils/formatDate'
 import useDebounce from '../../hooks/useDebounce'
-import { useStore } from '../../context/StoreContext'
+import adminApi from '../../api/adminApi'
+import useApi from '../../hooks/useApi'
 import styles from './StaffRegistrationsPage.module.scss'
 
 const OTHER = 'Lý do khác'
-const normalize = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').toLowerCase()
-const TAB_KEYS = ['PENDING', 'CONFIRMED', 'REJECTED', 'CANCELLED', 'ALL']
+const TAB_KEYS = ['PENDING', 'CONFIRMED', 'REJECTED', 'CANCELLED', 'COMPLETED', 'ALL']
 
 function RejectModal({ reg, onClose, onSubmit }) {
   const [reason, setReason] = useState(REJECT_REASONS[0])
@@ -40,7 +40,7 @@ function RejectModal({ reg, onClose, onSubmit }) {
         <Button key="ok" type="primary" danger onClick={submit}>Từ chối đơn</Button>,
       ]}
     >
-      <p className={styles.modalIntro}>{`Đơn ${reg.code} của ${reg.student?.name ?? 'học viên'} sẽ chuyển sang Từ chối. Học viên sẽ thấy lý do bên dưới.`}</p>
+      <p className={styles.modalIntro}>{`Đơn ${reg.code} của ${reg.studentName ?? 'học viên'} sẽ chuyển sang Từ chối. Học viên sẽ thấy lý do bên dưới.`}</p>
       <Radio.Group value={reason} onChange={(e) => { setReason(e.target.value); setError('') }} aria-label="Lý do từ chối">
         <div className={styles.reasons}>
           {REJECT_REASONS.map((r) => <Radio key={r} value={r}>{r}</Radio>)}
@@ -69,57 +69,55 @@ function RejectModal({ reg, onClose, onSubmit }) {
 export default function StaffRegistrationsPage() {
   const { message } = App.useApp()
   const [params, setParams] = useSearchParams()
-  const { registrations, getStudent, getClass, getCourse, classSeats, confirmedCount, confirmRegistration, rejectRegistration } = useStore()
   const tabParam = (params.get('tab') || '').toUpperCase()
   const [tab, setTab] = useState(TAB_KEYS.includes(tabParam) ? tabParam : 'PENDING')
   const [keyword, setKeyword] = useState('')
+  const [pageState, setPageState] = useState({ key: null, page: 0 })
   const [rejecting, setRejecting] = useState(null)
   const debounced = useDebounce(keyword, 300)
+  const kw = debounced.trim()
+  const filterKey = `${tab}|${kw}`
+  const page = pageState.key === filterKey ? pageState.page : 0 // đổi bộ lọc thì về trang đầu
 
-  const all = useMemo(
-    () => registrations.map((r) => ({ ...r, student: getStudent(r.studentId), cls: getClass(r.classId) })),
-    [registrations, getStudent, getClass],
+  const list = useApi(
+    () => adminApi.registrations({ status: tab === 'ALL' ? undefined : tab, keyword: kw || undefined, page, size: 20, sort: tab === 'PENDING' ? 'registeredAt,asc' : 'registeredAt,desc' }),
+    [tab, kw, page],
   )
+  const countsApi = useApi(() => adminApi.registrationCounts(), [])
+  const counts = countsApi.data || {}
+  const data = list.data?.content || []
+  const total = list.data?.page?.totalElements ?? 0
 
-  const counts = useMemo(() => {
-    const c = { ALL: all.length }
-    all.forEach((r) => {
-      c[r.status] = (c[r.status] || 0) + 1
-    })
-    return c
-  }, [all])
-
-  const data = useMemo(() => {
-    const k = normalize(debounced.trim())
-    return all
-      .filter((r) => tab === 'ALL' || r.status === tab)
-      .filter((r) => !k || [r.code, r.student?.name, r.cls?.code].some((v) => v && normalize(v).includes(k)))
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-  }, [all, tab, debounced])
+  const refresh = () => {
+    list.reload()
+    countsApi.reload()
+    window.dispatchEvent(new Event('registrations:changed'))
+  }
 
   const onTab = (key) => {
     setTab(key)
     if (params.has('tab')) setParams({}, { replace: true })
   }
 
-  const onConfirm = (r) => {
+  const onConfirm = async (r) => {
     try {
-      confirmRegistration(r.id)
-      message.success(`Đã xác nhận đơn ${r.code} của ${r.student?.name}`)
+      await adminApi.confirm(r.id)
+      message.success(`Đã xác nhận đơn ${r.code} của ${r.studentName}`)
     } catch (err) {
       message.error(err.message)
     }
+    refresh()
   }
 
-  const onReject = (reason) => {
+  const onReject = async (reason) => {
     try {
-      rejectRegistration(rejecting.id, reason)
+      await adminApi.reject(rejecting.id, reason)
       message.success(`Đã từ chối đơn ${rejecting.code}`)
-      setRejecting(null)
     } catch (err) {
       message.error(err.message)
-      setRejecting(null)
     }
+    setRejecting(null)
+    refresh()
   }
 
   const columns = [
@@ -130,8 +128,8 @@ export default function StaffRegistrationsPage() {
       key: 'student',
       render: (_, r) => (
         <>
-          <span className={styles.strong}>{r.student?.name}</span>
-          <span className={styles.muted}>{r.student?.phone}</span>
+          <span className={styles.strong}>{r.studentName}</span>
+          <span className={styles.muted}>{r.studentPhone}</span>
         </>
       ),
     },
@@ -141,19 +139,18 @@ export default function StaffRegistrationsPage() {
       key: 'class',
       render: (_, r) => (
         <>
-          <span className={styles.strong}>{r.cls?.code}</span>
-          <span className={styles.muted}>{getCourse(r.cls?.courseId)?.name}</span>
+          <span className={styles.strong}>{r.classCode}</span>
+          <span className={styles.muted}>{r.courseName}</span>
         </>
       ),
     },
-    { title: 'Khai giảng', key: 'start', width: 110, render: (_, r) => <span className={styles.num}>{formatDate(r.cls?.startDate)}</span> },
     {
       title: 'Sĩ số lớp',
       width: 130,
       key: 'seats',
-      render: (_, r) => (r.cls ? <SeatBadge variant="fill" seats={classSeats(r.cls)} confirmed={confirmedCount(r.cls.id)} /> : null),
+      render: (_, r) => <SeatBadge variant="fill" cls={{ remainingSeats: r.maxStudents - r.confirmedCount, maxStudents: r.maxStudents, confirmedCount: r.confirmedCount, open: true, status: 'UPCOMING' }} />,
     },
-    { title: 'Thời gian đăng ký', key: 'created', width: 150, render: (_, r) => <span className={styles.num}>{formatDateTime(r.createdAt)}</span> },
+    { title: 'Thời gian đăng ký', key: 'created', width: 150, render: (_, r) => <span className={styles.num}>{formatDateTime(r.registeredAt)}</span> },
     {
       title: 'Trạng thái',
       width: 130,
@@ -183,11 +180,12 @@ export default function StaffRegistrationsPage() {
   ]
 
   const items = [
-    { key: 'PENDING', label: `Chờ xác nhận (${counts.PENDING || 0})` },
+    { key: 'PENDING', label: `Chờ xác nhận (${counts.pending || 0})` },
     { key: 'CONFIRMED', label: 'Đã xác nhận' },
     { key: 'REJECTED', label: 'Từ chối' },
     { key: 'CANCELLED', label: 'Đã hủy' },
-    { key: 'ALL', label: 'Tất cả' },
+    { key: 'COMPLETED', label: 'Hoàn thành' },
+    { key: 'ALL', label: `Tất cả (${counts.all || 0})` },
   ]
 
   return (
@@ -206,7 +204,7 @@ export default function StaffRegistrationsPage() {
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
         />
-        <span className={styles.count} aria-live="polite">{`${data.length} phiếu`}</span>
+        <span className={styles.count} aria-live="polite">{`${total} phiếu`}</span>
       </div>
 
       <div className={styles.tableCard}>
@@ -214,7 +212,8 @@ export default function StaffRegistrationsPage() {
           rowKey="id"
           columns={columns}
           dataSource={data}
-          pagination={data.length > 10 ? { pageSize: 10, showSizeChanger: false } : false}
+          loading={list.loading}
+          pagination={{ current: page + 1, pageSize: 20, total, showSizeChanger: false, hideOnSinglePage: true, onChange: (p) => setPageState({ key: filterKey, page: p - 1 }) }}
           scroll={{ x: 760 }} tableLayout="auto"
           locale={{
             emptyText: (

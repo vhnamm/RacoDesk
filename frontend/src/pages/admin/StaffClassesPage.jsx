@@ -6,29 +6,33 @@ import dayjs from 'dayjs'
 import PageHeader from '../../components/common/PageHeader'
 import CodeText from '../../components/common/CodeText'
 import StatusTag from '../../components/common/StatusTag'
-import { ROOM_OPTIONS } from '../../constants/rooms'
 import { TIME_SLOTS, WEEK_DAYS } from '../../constants/schedule'
-import { teachers } from '../../mocks/mockData'
 import { formatDate, formatDateTime } from '../../utils/formatDate'
-import { formatSchedule } from '../../utils/scheduleHelper'
-import useScheduleConflict from '../../hooks/useScheduleConflict'
-import { useStore } from '../../context/StoreContext'
+import SeatBadge from '../../components/common/SeatBadge'
+import { DAY_NUMBER, formatSchedule, scheduleDays, scheduleEnd, scheduleStart } from '../../utils/scheduleHelper'
+import useApi from '../../hooks/useApi'
+import useDebounce from '../../hooks/useDebounce'
+import adminApi from '../../api/adminApi'
 import styles from './StaffClassesPage.module.scss'
 
-const TEACHER_OPTIONS = teachers.map((t) => ({ value: t.name, label: t.name }))
 const STATUS_OPTIONS = [
   { value: 'ALL', label: 'Tất cả trạng thái' },
   { value: 'OPEN', label: 'Đang mở tuyển sinh' },
   { value: 'CLOSED', label: 'Tạm ngừng tuyển sinh' },
   { value: 'ENDED', label: 'Đã kết thúc' },
 ]
-const statusOf = (c) => (c.ended ? 'ENDED' : c.isOpen ? 'OPEN' : 'CLOSED')
-const shortSchedule = (c) => `${[...c.schedule.days].sort((a, b) => WEEK_DAYS.indexOf(a) - WEEK_DAYS.indexOf(b)).join('-')}, ${c.schedule.start}-${c.schedule.end}`
+const STATUS_PARAMS = {
+  ALL: {},
+  OPEN: { isOpen: true, status: 'UPCOMING' },
+  CLOSED: { isOpen: false },
+  ENDED: { status: 'ENDED' },
+}
 const required = (msg, trigger) => [{ required: true, message: msg, ...(trigger ? { validateTrigger: trigger } : {}) }]
 
-function ClassFormModal({ editing, onClose }) {
+function ClassFormModal({ editing, onClose, onSaved, courses, teachers, rooms }) {
   const { message } = App.useApp()
-  const { courses, classes, getCourse, addClass, updateClass } = useStore()
+  const TEACHER_OPTIONS = teachers.map((t) => ({ value: t.id, label: t.fullName }))
+  const ROOM_OPTIONS = rooms.map((r) => ({ value: r.id, label: r.name }))
   const [form] = Form.useForm()
   const [saving, setSaving] = useState(false)
   const alertRef = useRef(null)
@@ -36,13 +40,32 @@ function ClassFormModal({ editing, onClose }) {
   const roomRef = useRef(null)
   const isEdit = !!editing?.id
 
-  const teacher = Form.useWatch('teacher', form)
-  const room = Form.useWatch('room', form)
+  const teacherId = Form.useWatch('teacherId', form)
+  const roomId = Form.useWatch('roomId', form)
+  const courseId = Form.useWatch('courseId', form)
+  const startDate = Form.useWatch('startDate', form)
   const days = Form.useWatch('days', form)
   const slot = Form.useWatch('slot', form)
-  const conflict = useScheduleConflict({ id: editing?.id, teacher, room, days, slot })
-  const teacherClash = conflict.teacher[0]
-  const roomClash = conflict.room[0]
+
+  // Kiểm tra trùng lịch qua BE (debounce 300ms) khi đã chọn đủ thông tin
+  const checkKey = useDebounce(
+    teacherId && roomId && courseId && startDate && days?.length && slot
+      ? JSON.stringify({
+          classId: editing?.id,
+          courseId,
+          teacherId,
+          roomId,
+          startDate: startDate.format('YYYY-MM-DD'),
+          daysOfWeek: WEEK_DAYS.filter((d) => days.includes(d)).map((d) => DAY_NUMBER[d]),
+          startTime: slot.split('-')[0],
+          endTime: slot.split('-')[1],
+        })
+      : '',
+    300,
+  )
+  const { data: conflicts } = useApi(() => (checkKey ? adminApi.conflictCheck(JSON.parse(checkKey)) : Promise.resolve([])), [checkKey])
+  const teacherClash = (conflicts ?? []).find((c) => c.type === 'TEACHER')
+  const roomClash = (conflicts ?? []).find((c) => c.type === 'ROOM')
   const hasConflict = !!(teacherClash || roomClash)
 
   // The modal content mounts fresh per open (parent keys it per class), so seed values once.
@@ -51,17 +74,17 @@ function ClassFormModal({ editing, onClose }) {
       form.setFieldsValue({
         code: editing.code,
         courseId: editing.courseId,
-        teacher: editing.teacher,
-        room: editing.room,
+        teacherId: editing.teacherId,
+        roomId: editing.roomId,
         startDate: dayjs(editing.startDate),
         maxStudents: editing.maxStudents,
-        days: editing.schedule.days,
-        slot: `${editing.schedule.start}-${editing.schedule.end}`,
+        days: scheduleDays(editing.schedules),
+        slot: `${scheduleStart(editing.schedules)}-${scheduleEnd(editing.schedules)}`,
       })
     }
   }, [editing, form])
 
-  const onFinish = (values) => {
+  const onFinish = async (values) => {
     if (hasConflict) {
       alertRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       ;(teacherClash ? teacherRef : roomRef).current?.focus()
@@ -71,18 +94,21 @@ function ClassFormModal({ editing, onClose }) {
     const payload = {
       code: values.code.trim(),
       courseId: values.courseId,
-      teacher: values.teacher,
-      room: values.room,
+      teacherId: values.teacherId,
+      roomId: values.roomId,
       startDate: values.startDate.format('YYYY-MM-DD'),
       maxStudents: values.maxStudents,
-      schedule: { days: WEEK_DAYS.filter((d) => values.days.includes(d)), start, end },
+      daysOfWeek: WEEK_DAYS.filter((d) => values.days.includes(d)).map((d) => DAY_NUMBER[d]),
+      startTime: start,
+      endTime: end,
+      ...(isEdit ? { version: editing.version } : {}),
     }
     setSaving(true)
     try {
-      if (isEdit) updateClass(editing.id, payload)
-      else addClass(payload)
+      if (isEdit) await adminApi.updateClass(editing.id, payload)
+      else await adminApi.createClass(payload)
       message.success(isEdit ? `Đã cập nhật lớp ${payload.code}` : `Đã tạo lớp ${payload.code}`)
-      onClose()
+      onSaved()
     } catch (err) {
       message.error(err.message)
     } finally {
@@ -116,15 +142,7 @@ function ClassFormModal({ editing, onClose }) {
             <Form.Item
               name="code"
               label="Mã lớp"
-              rules={[
-                ...required('Nhập mã lớp, ví dụ IELTS-K14-04'),
-                {
-                  validator: (_, v) =>
-                    v && classes.some((c) => c.id !== editing?.id && c.code.toLowerCase() === v.trim().toLowerCase())
-                      ? Promise.reject(new Error('Mã lớp đã tồn tại. Nhập mã khác'))
-                      : Promise.resolve(),
-                },
-              ]}
+              rules={required('Nhập mã lớp, ví dụ IELTS-K14-04')}
             >
               <Input placeholder="IELTS-K14-04" autoComplete="off" />
             </Form.Item>
@@ -136,18 +154,18 @@ function ClassFormModal({ editing, onClose }) {
                 options={courses.map((c) => ({ value: c.id, label: c.name }))}
                 showSearch={{ optionFilterProp: 'label' }}
                 onChange={(id) => {
-                  if (!isEdit && !form.isFieldTouched('maxStudents')) form.setFieldValue('maxStudents', getCourse(id)?.maxStudents)
+                  if (!isEdit && !form.isFieldTouched('maxStudents')) form.setFieldValue('maxStudents', courses.find((c) => c.id === id)?.defaultMaxStudents)
                 }}
               />
             </Form.Item>
           </Col>
           <Col xs={24} sm={12}>
-            <Form.Item name="teacher" label="Giảng viên" rules={required('Chọn giảng viên phụ trách', 'onChange')}>
+            <Form.Item name="teacherId" label="Giảng viên" rules={required('Chọn giảng viên phụ trách', 'onChange')}>
               <Select ref={teacherRef} placeholder="Chọn giảng viên" options={TEACHER_OPTIONS} status={teacherClash ? 'error' : undefined} />
             </Form.Item>
           </Col>
           <Col xs={24} sm={12}>
-            <Form.Item name="room" label="Phòng học" rules={required('Chọn phòng học', 'onChange')}>
+            <Form.Item name="roomId" label="Phòng học" rules={required('Chọn phòng học', 'onChange')}>
               <Select ref={roomRef} placeholder="Chọn phòng học" options={ROOM_OPTIONS} status={roomClash ? 'error' : undefined} />
             </Form.Item>
           </Col>
@@ -187,7 +205,7 @@ function ClassFormModal({ editing, onClose }) {
                 type="error"
                 role="alert"
                 showIcon
-                title={`Trùng lịch giảng viên ${teacher} với lớp ${teacherClash.code} (${shortSchedule(teacherClash)}). Đổi lịch hoặc chọn giảng viên khác.`}
+                title={teacherClash.message}
               />
             )}
             {roomClash && (
@@ -196,7 +214,7 @@ function ClassFormModal({ editing, onClose }) {
                 role="alert"
                 showIcon
                 style={teacherClash ? { marginTop: 8 } : undefined}
-                title={`Trùng phòng học ${room} với lớp ${roomClash.code} (${shortSchedule(roomClash)}). Đổi lịch hoặc chọn phòng khác.`}
+                title={roomClash.message}
               />
             )}
           </div>
@@ -207,25 +225,22 @@ function ClassFormModal({ editing, onClose }) {
 }
 
 function StudentsDrawer({ cls, onClose }) {
-  const { registrations, getStudent } = useStore()
-  const rows = useMemo(
-    () => (cls ? registrations.filter((r) => r.classId === cls.id).map((r) => ({ ...r, student: getStudent(r.studentId) })) : []),
-    [cls, registrations, getStudent],
-  )
+  const { data } = useApi(() => (cls ? adminApi.classStudents(cls.id) : Promise.resolve([])), [cls?.id])
+  const rows = data ?? []
   const columns = [
-    { title: 'Mã HV', key: 'sid', width: 110, render: (_, r) => <CodeText>{r.studentId}</CodeText> },
+    { title: 'Mã HV', key: 'sid', width: 110, render: (_, r) => <CodeText>{r.studentCode}</CodeText> },
     {
       title: 'Học viên',
       width: 180,
       key: 'name',
       render: (_, r) => (
         <>
-          <span className={styles.strong}>{r.student?.name}</span>
-          <span className={styles.muted}>{r.student?.phone}</span>
+          <span className={styles.strong}>{r.fullName}</span>
+          <span className={styles.muted}>{r.phone}</span>
         </>
       ),
     },
-    { title: 'Ngày đăng ký', key: 'created', width: 140, render: (_, r) => <span className={styles.num}>{formatDateTime(r.createdAt)}</span> },
+    { title: 'Ngày đăng ký', key: 'created', width: 140, render: (_, r) => <span className={styles.num}>{formatDateTime(r.registeredAt)}</span> },
     { title: 'Trạng thái', key: 'status', width: 130, render: (_, r) => <StatusTag status={r.status} /> },
   ]
   return (
@@ -238,7 +253,7 @@ function StudentsDrawer({ cls, onClose }) {
           </div>
           <div className={styles.drawerTable}>
             <Table
-              rowKey="id"
+              rowKey="registrationId"
               size="small"
               columns={columns}
               dataSource={rows}
@@ -256,35 +271,36 @@ function StudentsDrawer({ cls, onClose }) {
 export default function StaffClassesPage() {
   const { message } = App.useApp()
   const [params, setParams] = useSearchParams()
-  const { courses, classes, getCourse, confirmedCount, deleteClass } = useStore()
-  const courseParam = params.get('course')
-  const initialCourse = courses.find((c) => c.code === courseParam)?.id
+  const { data: coursePage } = useApi(() => adminApi.courses({ size: 100 }), [])
+  const { data: teacherData } = useApi(() => adminApi.teacherOptions(), [])
+  const { data: roomData } = useApi(() => adminApi.rooms(), [])
+  const courses = coursePage?.content ?? []
+  const teachers = teacherData ?? []
+  const rooms = roomData ?? []
+  const TEACHER_OPTIONS = teachers.map((t) => ({ value: t.id, label: t.fullName }))
+  const initialCourse = Number(params.get('courseId')) || undefined
   const [courseId, setCourseId] = useState(initialCourse)
-  const [teacher, setTeacher] = useState()
+  const [teacherId, setTeacherId] = useState()
   const [status, setStatus] = useState(initialCourse ? 'ALL' : 'OPEN')
   const [editing, setEditing] = useState(null)
   const [studentsOf, setStudentsOf] = useState(null)
 
-  const data = useMemo(
-    () =>
-      classes.filter((c) => {
-        if (courseId && c.courseId !== courseId) return false
-        if (teacher && c.teacher !== teacher) return false
-        if (status !== 'ALL' && statusOf(c) !== status) return false
-        return true
-      }),
-    [classes, courseId, teacher, status],
+  const { data: page, loading, reload } = useApi(
+    () => adminApi.classes({ courseId, teacherId, ...STATUS_PARAMS[status], size: 100 }),
+    [courseId, teacherId, status],
   )
+  const data = useMemo(() => page?.content ?? [], [page])
 
   const onCourseChange = (v) => {
     setCourseId(v)
-    if (params.has('course')) setParams({}, { replace: true })
+    if (params.has('courseId')) setParams({}, { replace: true })
   }
 
-  const onDelete = (c) => {
+  const onDelete = async (c) => {
     try {
-      deleteClass(c.id)
+      await adminApi.deleteClass(c.id)
       message.success(`Đã xóa lớp ${c.code}`)
+      reload()
     } catch (err) {
       message.error(err.message)
     }
@@ -292,22 +308,22 @@ export default function StaffClassesPage() {
 
   const clearFilters = () => {
     onCourseChange(undefined)
-    setTeacher(undefined)
+    setTeacherId(undefined)
     setStatus('ALL')
   }
 
   const columns = [
     { title: 'Mã lớp', key: 'code', width: 140, render: (_, c) => <CodeText>{c.code}</CodeText> },
-    { title: 'Khóa học', key: 'course', width: 260, render: (_, c) => <span className={styles.strong}>{getCourse(c.courseId)?.name}</span> },
-    { title: 'Giảng viên', dataIndex: 'teacher', key: 'teacher', width: 190 },
+    { title: 'Khóa học', key: 'course', width: 260, render: (_, c) => <span className={styles.strong}>{c.courseName}</span> },
+    { title: 'Giảng viên', dataIndex: 'teacherName', key: 'teacher', width: 190 },
     { title: 'Khai giảng', key: 'start', width: 120, render: (_, c) => <span className={styles.num}>{formatDate(c.startDate)}</span> },
-    { title: 'Lịch học & Phòng', key: 'schedule', width: 280, render: (_, c) => <span className={styles.num}>{formatSchedule(c.schedule, { full: true, room: c.room })}</span> },
+    { title: 'Lịch học & Phòng', key: 'schedule', width: 280, render: (_, c) => <span className={styles.num}>{formatSchedule(c.schedules, { full: true, room: c.roomName })}</span> },
     {
       title: 'Sĩ số',
       width: 80,
       key: 'seats',
       align: 'right',
-      render: (_, c) => <span className={styles.seats}>{`${confirmedCount(c.id)}/${c.maxStudents}`}</span>,
+      render: (_, c) => <SeatBadge cls={c} variant="fill" />,
     },
     {
       title: 'Thao tác',
@@ -358,7 +374,7 @@ export default function StaffClassesPage() {
           </Col>
           <Col xs={24} md={8}>
             <label className={styles.label} htmlFor="cls-teacher">Giảng viên</label>
-            <Select id="cls-teacher" className={styles.full} allowClear placeholder="Tất cả giảng viên" options={TEACHER_OPTIONS} value={teacher} onChange={setTeacher} />
+            <Select id="cls-teacher" className={styles.full} allowClear placeholder="Tất cả giảng viên" options={TEACHER_OPTIONS} value={teacherId} onChange={setTeacherId} />
           </Col>
           <Col xs={24} md={8}>
             <label className={styles.label} htmlFor="cls-status">Trạng thái</label>
@@ -372,6 +388,7 @@ export default function StaffClassesPage() {
           rowKey="id"
           columns={columns}
           dataSource={data}
+          loading={loading}
           pagination={data.length > 10 ? { pageSize: 10, showSizeChanger: false } : false}
           scroll={{ x: 760 }} tableLayout="auto"
           locale={{
@@ -388,7 +405,20 @@ export default function StaffClassesPage() {
         />
       </div>
 
-      {editing && <ClassFormModal key={editing.id || 'new'} editing={editing} onClose={() => setEditing(null)} />}
+      {editing && (
+        <ClassFormModal
+          key={editing.id || 'new'}
+          editing={editing}
+          courses={courses}
+          teachers={teachers}
+          rooms={rooms}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null)
+            reload()
+          }}
+        />
+      )}
       <StudentsDrawer cls={studentsOf} onClose={() => setStudentsOf(null)} />
     </div>
   )

@@ -1,4 +1,4 @@
-# FRONTEND.md — Đặc tả Kiến trúc & Giao diện LingoCenter Portal / Admin (Đề 15: Hệ thống Quản lý Trung tâm Ngoại ngữ)
+# FRONTEND.md — Đặc tả Kiến trúc & Giao diện RacoDesk Portal / Admin (Đề 15: Hệ thống Quản lý Trung tâm Ngoại ngữ)
 
 > Tài liệu này thay thế hoàn toàn bản FRONTEND.md cũ. Khi có mâu thuẫn với code hoặc tài liệu cũ, làm theo tài liệu này.
 > Hệ màu Deep Teal `#0F766E`, font Inter, linh vật cú và layout cũ **không còn dùng nữa**.
@@ -14,7 +14,7 @@
      ```js
      export const BRAND = {
        logo: '/logo.png',           // ← thay bằng đúng tên file trong public/
-       name: 'LingoCenter',
+       name: 'RacoDesk',
      };
      export const MASCOTS = {
        EN: '/mascots/en.png',       // ← chỉ khai báo nếu file thực sự tồn tại trong public/
@@ -26,7 +26,7 @@
      ```
    - **CẤM** tự vẽ logo bằng SVG/CSS, dùng emoji, icon Ant Design hay ảnh lấy từ internet để thay logo.
    - Nếu `public/` không có ảnh linh vật theo từng ngôn ngữ, mọi chỗ cần linh vật đều dùng logo chung `BRAND.logo` và ghi `// TODO: thay linh vật theo ngôn ngữ` ngay tại chỗ đó. Không tự tạo ảnh.
-   - Mọi `<img>` logo/linh vật đều phải có `alt` (VD: `alt="LingoCenter"`, `alt="Linh vật tiếng Anh"`), đặt `width`/`height` cố định để không nhảy bố cục khi ảnh tải.
+   - Mọi `<img>` logo/linh vật đều phải có `alt` (VD: `alt="RacoDesk"`, `alt="Linh vật tiếng Anh"`), đặt `width`/`height` cố định để không nhảy bố cục khi ảnh tải.
 
 ---
 
@@ -47,7 +47,7 @@
 
 ```text
 public/
-├── logo.*                    # Logo gấu mèo LingoCenter (DÙNG FILE CÓ SẴN)
+├── logo.*                    # Logo gấu mèo RacoDesk (DÙNG FILE CÓ SẴN)
 └── mascots/                  # (nếu có) linh vật gấu mèo theo từng ngôn ngữ
 src/
 ├── api/          # axiosClient.js + authApi.js, courseApi.js, classApi.js, registrationApi.js, studentApi.js, notificationApi.js
@@ -213,7 +213,7 @@ Dữ liệu thực tế tại Việt Nam, phải đủ các tình huống biên:
 ### 5.A. App Shell dùng chung (`AppShell.jsx`, desktop 1440px)
 
 **Sidebar cố định bên trái** (`240px`, nền `#FFFFFF`, viền phải `1px #E2E8F0`, `position: fixed; height: 100vh`):
-- **Header 56px** (viền dưới 1px): logo từ `public/` (`BRAND.logo`, `40x40px`) + chữ `LingoCenter Portal` (phân hệ Học viên) hoặc `LingoCenter Admin` (phân hệ Nhân viên), font Red Hat Display 16px/700.
+- **Header 56px** (viền dưới 1px): logo từ `public/` (`BRAND.logo`, `40x40px`) + chữ `RacoDesk Portal` (phân hệ Học viên) hoặc `RacoDesk Admin` (phân hệ Nhân viên), font Red Hat Display 16px/700.
 - **Menu** (`padding: 12px`), dùng `<Menu mode="inline">`:
   - Học viên: nhóm `ĐÀO TẠO` gồm **Trang chủ** (`/student/home`), **Khóa học & Đăng ký lớp** (`/student/courses`), **Lớp đã đăng ký & Lịch sử** (`/student/my-registrations`), **Hồ sơ cá nhân** (`/student/profile`).
   - Nhân viên: **Thống kê & Báo cáo** (`/admin/dashboard`), **Quản lý Khóa học** (`/admin/courses`), **Quản lý Lớp học** (`/admin/classes`), **Duyệt Đăng ký học** (`/admin/registrations`, kèm `Badge` số đơn chờ, VD `14`), **Danh sách Học viên** (`/admin/students`).
@@ -376,7 +376,7 @@ Sau khi đăng nhập, học viên được chuyển vào trang này. Khoảng c
 ---
 
 ### 5.D. Xác thực (`src/pages/auth/`)
-- **`LoginPage.jsx` (`/login`):** bố cục 2 cột. Cột trái nền `#F8FAFC`: logo từ `public/` (64px) + tên LingoCenter + 1–2 dòng giới thiệu trung tâm. Cột phải: card form **Email hoặc Số điện thoại**, **Mật khẩu**, nút **Đăng nhập** + link **Tạo tài khoản**. Bên dưới có 2 nút phụ **Vào nhanh vai trò Học viên (Demo)** → `/student/home` và **Vào nhanh vai trò Nhân viên (Demo)** → `/admin/dashboard`.
+- **`LoginPage.jsx` (`/login`):** bố cục 2 cột. Cột trái nền `#F8FAFC`: logo từ `public/` (64px) + tên RacoDesk + 1–2 dòng giới thiệu trung tâm. Cột phải: card form **Email hoặc Số điện thoại**, **Mật khẩu**, nút **Đăng nhập** + link **Tạo tài khoản**. Bên dưới có 2 nút phụ **Vào nhanh vai trò Học viên (Demo)** → `/student/home` và **Vào nhanh vai trò Nhân viên (Demo)** → `/admin/dashboard`.
 - **`RegisterPage.jsx` (`/register`):** **Họ và tên**, **Email**, **Số điện thoại** (10 số), **Mật khẩu**, **Xác nhận mật khẩu** + nút **Tạo tài khoản**; áp dụng quy tắc form ở trang 6.
 
 ---

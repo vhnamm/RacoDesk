@@ -1,6 +1,6 @@
 export const BRAND = {
   logo: '/logo.png',
-  name: 'LingoCenter',
+  name: 'RacoDesk',
 }
 
 // Mascot images found in public/ (one per language).

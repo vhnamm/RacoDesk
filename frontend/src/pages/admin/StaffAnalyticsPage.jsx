@@ -1,15 +1,15 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Col, DatePicker, Empty, Progress, Row, Select, Statistic, Table } from 'antd'
-import dayjs from 'dayjs'
+import { App, Button, Col, DatePicker, Empty, Progress, Row, Select, Statistic, Table } from 'antd'
 import PageHeader from '../../components/common/PageHeader'
 import CodeText from '../../components/common/CodeText'
-import { LANGUAGES, LANGUAGE_OPTIONS, LEVEL_OPTIONS } from '../../constants/languages'
 import { formatDate } from '../../utils/formatDate'
-import { useStore } from '../../context/StoreContext'
+import adminApi from '../../api/adminApi'
+import catalogApi from '../../api/catalogApi'
+import useApi from '../../hooks/useApi'
 import styles from './StaffAnalyticsPage.module.scss'
 
-const EMPTY = { language: undefined, level: undefined, range: null }
+const EMPTY = { languageId: undefined, levelId: undefined, range: null }
 
 const barColor = (pct) => {
   if (pct >= 100) return '#DC2626'
@@ -19,56 +19,49 @@ const barColor = (pct) => {
 
 export default function StaffAnalyticsPage() {
   const navigate = useNavigate()
-  const { classes, registrations, getCourse, confirmedCount } = useStore()
+  const { message } = App.useApp()
   const [draft, setDraft] = useState(EMPTY)
   const [applied, setApplied] = useState(EMPTY)
 
-  const rows = useMemo(() => {
-    return classes
-      .filter((c) => !c.ended)
-      .map((c) => ({ cls: c, course: getCourse(c.courseId) }))
-      .filter(({ cls, course }) => {
-        if (!course) return false
-        if (applied.language && course.language !== applied.language) return false
-        if (applied.level && course.level !== applied.level) return false
-        if (applied.range?.[0] && dayjs(cls.startDate).isBefore(applied.range[0], 'day')) return false
-        if (applied.range?.[1] && dayjs(cls.startDate).isAfter(applied.range[1], 'day')) return false
-        return true
-      })
-      .map(({ cls, course }) => {
-        const confirmed = confirmedCount(cls.id)
-        const pending = registrations.filter((r) => r.classId === cls.id && r.status === 'PENDING').length
-        const rate = cls.maxStudents ? Math.round((confirmed / cls.maxStudents) * 1000) / 10 : 0
-        return { key: cls.id, cls, course, confirmed, pending, rate }
-      })
-      .sort((a, b) => b.rate - a.rate)
-  }, [classes, registrations, getCourse, confirmedCount, applied])
+  const languages = useApi(() => catalogApi.languages(), []).data || []
+  const lang = languages.find((l) => l.id === applied.languageId)
+  const level = lang?.levels.find((l) => l.id === applied.levelId)
+  const languageOptions = languages.map((l) => ({ value: l.id, label: l.name }))
+  const levelOptions = (languages.find((l) => l.id === draft.languageId)?.levels || []).map((l) => ({ value: l.id, label: l.name }))
 
-  const openRows = rows.filter((r) => r.cls.isOpen)
-  const kpi = {
-    confirmed: rows.reduce((s, r) => s + r.confirmed, 0),
-    pending: rows.reduce((s, r) => s + r.pending, 0),
-    open: openRows.length,
-    avg: openRows.length ? Math.round((openRows.reduce((s, r) => s + r.rate, 0) / openRows.length) * 10) / 10 : 0,
+  const filter = {
+    languageId: applied.languageId,
+    levelId: applied.levelId,
+    startFrom: applied.range?.[0]?.format('YYYY-MM-DD'),
+    startTo: applied.range?.[1]?.format('YYYY-MM-DD'),
   }
+  const overview = useApi(() => adminApi.statisticsOverview(filter), [applied])
+  const classes = useApi(() => adminApi.statisticsClasses({ ...filter, page: 0, size: 100, sort: 'fillRate,desc' }), [applied])
+  const rows = classes.data?.content || []
+  const kpi = overview.data || {}
 
-  const isFiltering = !!(applied.language || applied.level || applied.range)
+  useEffect(() => {
+    const err = overview.error || classes.error
+    if (err) message.error(err.message)
+  }, [overview.error, classes.error, message])
+
+  const isFiltering = !!(applied.languageId || applied.levelId || applied.range)
   const summary = [
-    applied.language && `Ngôn ngữ: ${LANGUAGES[applied.language].name}`,
-    applied.level && `Trình độ: ${applied.level}`,
+    lang && `Ngôn ngữ: ${lang.name}`,
+    level && `Trình độ: ${level.name}`,
     applied.range && `Khai giảng: ${applied.range[0].format('DD/MM/YYYY')} - ${applied.range[1].format('DD/MM/YYYY')}`,
   ].filter(Boolean)
 
   const columns = [
-    { title: 'Khóa học', dataIndex: ['course', 'name'], key: 'course', width: 260, render: (v) => <span className={styles.course}>{v}</span> },
-    { title: 'Mã lớp', key: 'code', width: 140, render: (_, r) => <CodeText>{r.cls.code}</CodeText> },
+    { title: 'Khóa học', dataIndex: 'courseName', key: 'course', width: 260, render: (v) => <span className={styles.course}>{v}</span> },
+    { title: 'Mã lớp', key: 'code', width: 140, render: (_, r) => <CodeText>{r.classCode}</CodeText> },
     {
       title: 'Ngôn ngữ - Trình độ',
       width: 150,
       key: 'lang',
-      render: (_, r) => <span className={styles.muted}>{`${LANGUAGES[r.course.language]?.name} · ${r.course.level}`}</span>,
+      render: (_, r) => <span className={styles.muted}>{`${r.languageName} · ${r.levelName}`}</span>,
     },
-    { title: 'Khai giảng', key: 'start', width: 120, render: (_, r) => <span className={styles.num}>{formatDate(r.cls.startDate)}</span> },
+    { title: 'Khai giảng', key: 'start', width: 120, render: (_, r) => <span className={styles.num}>{formatDate(r.startDate)}</span> },
     {
       title: 'Chờ duyệt',
       width: 90,
@@ -77,27 +70,25 @@ export default function StaffAnalyticsPage() {
       render: (_, r) => <span className={`${styles.num} ${r.pending ? styles.warn : styles.muted}`}>{r.pending}</span>,
     },
     { title: 'Đã xác nhận', key: 'confirmed', align: 'right', width: 110, render: (_, r) => <span className={`${styles.num} ${styles.strong}`}>{r.confirmed}</span> },
-    { title: 'Sĩ số tối đa', key: 'max', align: 'right', width: 110, render: (_, r) => <span className={styles.num}>{r.cls.maxStudents}</span> },
+    { title: 'Sĩ số tối đa', key: 'max', align: 'right', width: 110, render: (_, r) => <span className={styles.num}>{r.maxStudents}</span> },
     {
       title: 'Tỷ lệ lấp đầy',
       width: 200,
       key: 'rate',
-      sorter: (a, b) => a.rate - b.rate,
-      defaultSortOrder: 'descend',
       render: (_, r) => (
         <div className={styles.fill}>
-          <Progress percent={Math.min(100, r.rate)} showInfo={false} strokeColor={barColor(r.rate)} size={['100%', 6]} aria-label={`Tỷ lệ lấp đầy lớp ${r.cls.code}`} />
-          <span className={styles.pct} style={{ color: barColor(r.rate) }}>{`${Math.round(r.rate)}%`}</span>
+          <Progress percent={Math.min(100, r.fillRate)} showInfo={false} strokeColor={barColor(r.fillRate)} size={['100%', 6]} aria-label={`Tỷ lệ lấp đầy lớp ${r.classCode}`} />
+          <span className={styles.pct} style={{ color: barColor(r.fillRate) }}>{`${Math.round(r.fillRate)}%`}</span>
         </div>
       ),
     },
   ]
 
   const cards = [
-    { key: 'confirmed', label: 'Đã xác nhận', value: kpi.confirmed, unit: 'học viên', color: '#2573AC' },
-    { key: 'pending', label: 'Chờ xác nhận', value: kpi.pending, unit: 'đơn', color: '#B45309', onClick: () => navigate('/admin/registrations') },
-    { key: 'open', label: 'Lớp đang mở', value: kpi.open, unit: 'lớp', color: '#0F172A' },
-    { key: 'avg', label: 'Tỷ lệ lấp đầy TB', value: kpi.avg, unit: '%', color: '#15803D', precision: 1, unitPrefix: false },
+    { key: 'confirmed', label: 'Đã xác nhận', value: kpi.confirmedStudents ?? 0, unit: 'học viên', color: '#2573AC' },
+    { key: 'pending', label: 'Chờ xác nhận', value: kpi.pendingRegistrations ?? 0, unit: 'đơn', color: '#B45309', onClick: () => navigate('/admin/registrations') },
+    { key: 'open', label: 'Lớp đang mở', value: kpi.acceptingClasses ?? 0, unit: 'lớp', color: '#0F172A' },
+    { key: 'avg', label: 'Tỷ lệ lấp đầy TB', value: kpi.fillRate ?? 0, unit: '%', color: '#15803D', precision: 1, unitPrefix: false },
   ]
 
   return (
@@ -113,9 +104,9 @@ export default function StaffAnalyticsPage() {
               className={styles.full}
               allowClear
               placeholder="Tất cả ngôn ngữ"
-              options={LANGUAGE_OPTIONS}
-              value={draft.language}
-              onChange={(v) => setDraft((d) => ({ ...d, language: v }))}
+              options={languageOptions}
+              value={draft.languageId}
+              onChange={(v) => setDraft((d) => ({ ...d, languageId: v, levelId: undefined }))}
             />
           </Col>
           <Col xs={24} md={12} lg={6}>
@@ -125,9 +116,9 @@ export default function StaffAnalyticsPage() {
               className={styles.full}
               allowClear
               placeholder="Tất cả trình độ"
-              options={LEVEL_OPTIONS}
-              value={draft.level}
-              onChange={(v) => setDraft((d) => ({ ...d, level: v }))}
+              options={levelOptions}
+              value={draft.levelId}
+              onChange={(v) => setDraft((d) => ({ ...d, levelId: v }))}
             />
           </Col>
           <Col xs={24} md={14} lg={8}>
@@ -187,6 +178,8 @@ export default function StaffAnalyticsPage() {
 
       <div className={styles.tableCard}>
         <Table
+          rowKey="classId"
+          loading={classes.loading}
           columns={columns}
           dataSource={rows}
           pagination={false}

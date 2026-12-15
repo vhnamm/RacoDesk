@@ -1,15 +1,16 @@
-import { App, Avatar, Button, Card, Col, DatePicker, Divider, Form, Input, Row } from 'antd'
+import { Alert, App, Avatar, Button, Card, Col, DatePicker, Divider, Form, Input, Row, Skeleton } from 'antd'
 import dayjs from 'dayjs'
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import authApi from '../../api/authApi'
+import useApi from '../../hooks/useApi'
 import CodeText from '../../components/common/CodeText'
 import PageHeader from '../../components/common/PageHeader'
 import { useAuth } from '../../context/AuthContext'
-import { useStore } from '../../context/StoreContext'
 import { getInitials } from '../../utils/getInitials'
 import styles from './StudentProfilePage.module.scss'
 
 const DATE_FORMAT = 'DD/MM/YYYY'
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** Clears a field's error as soon as the user edits it (errors are only raised on blur). */
 const clearErrorOnChange = (form) => (changed) => {
@@ -17,28 +18,29 @@ const clearErrorOnChange = (form) => (changed) => {
 }
 
 export default function StudentProfilePage() {
-  const { user } = useAuth()
-  const { updateStudent, changePassword, getRegistrationsOfStudent } = useStore()
+  const { logout, refreshUser } = useAuth()
+  const navigate = useNavigate()
   const { message } = App.useApp()
+  const { data: profile, error, reload } = useApi(() => authApi.profile(), [])
   const [profileForm] = Form.useForm()
   const [passwordForm] = Form.useForm()
   const [savingProfile, setSavingProfile] = useState(false)
   const [savingPassword, setSavingPassword] = useState(false)
 
-  const regs = getRegistrationsOfStudent(user.id)
-  const activeCount = regs.filter((r) => r.status === 'CONFIRMED').length
-  const doneCount = regs.filter((r) => r.status === 'COMPLETED').length
+  if (error) return <Alert type="error" showIcon title="Không tải được hồ sơ" description={error.message} action={<Button size="small" onClick={reload}>Thử lại</Button>} />
+  if (!profile) return <Skeleton active paragraph={{ rows: 8 }} />
 
   const saveProfile = async (values) => {
     setSavingProfile(true)
     try {
-      await wait(300)
-      updateStudent(user.id, {
-        name: values.name.trim(),
+      await authApi.updateProfile({
+        fullName: values.name.trim(),
         phone: values.phone,
         email: values.email.trim(),
-        birthDate: values.birthDate ? values.birthDate.format('YYYY-MM-DD') : null,
+        dateOfBirth: values.birthDate ? values.birthDate.format('YYYY-MM-DD') : null,
       })
+      await refreshUser()
+      reload()
       message.success('Đã lưu thay đổi')
     } catch (err) {
       message.error(err.message)
@@ -50,10 +52,10 @@ export default function StudentProfilePage() {
   const savePassword = async (values) => {
     setSavingPassword(true)
     try {
-      await wait(300)
-      changePassword(user.id, { currentPassword: values.currentPassword, newPassword: values.newPassword })
-      message.success('Đã cập nhật mật khẩu')
-      passwordForm.resetFields()
+      await authApi.changePassword({ oldPassword: values.currentPassword, newPassword: values.newPassword })
+      message.success('Đã cập nhật mật khẩu. Vui lòng đăng nhập lại')
+      logout()
+      navigate('/login', { replace: true })
     } catch (err) {
       message.error(err.message)
     } finally {
@@ -68,18 +70,18 @@ export default function StudentProfilePage() {
         <Col xs={24} lg={8}>
           <Card className={styles.card}>
             <div className={styles.summary}>
-              <Avatar size={80} className={styles.avatar}>{getInitials(user.name)}</Avatar>
-              <h2 className={styles.name}>{user.name}</h2>
-              <CodeText className={styles.code}>{user.code}</CodeText>
-              <p className={styles.email}>{user.email}</p>
+              <Avatar size={80} className={styles.avatar}>{getInitials(profile.fullName)}</Avatar>
+              <h2 className={styles.name}>{profile.fullName}</h2>
+              <CodeText className={styles.code}>{profile.code}</CodeText>
+              <p className={styles.email}>{profile.email}</p>
             </div>
             <div className={styles.stats}>
               <div>
-                <strong className={styles.statPrimary}>{activeCount}</strong>
+                <strong className={styles.statPrimary}>{profile.activeClasses}</strong>
                 <span>lớp đang học</span>
               </div>
               <div>
-                <strong>{doneCount}</strong>
+                <strong>{profile.completedRegistrations}</strong>
                 <span>đơn đã hoàn tất</span>
               </div>
             </div>
@@ -96,7 +98,7 @@ export default function StudentProfilePage() {
               requiredMark={false}
               validateTrigger="onBlur"
               scrollToFirstError
-              initialValues={{ name: user.name, phone: user.phone, email: user.email, birthDate: user.birthDate ? dayjs(user.birthDate) : null }}
+              initialValues={{ name: profile.fullName, phone: profile.phone, email: profile.email, birthDate: profile.dateOfBirth ? dayjs(profile.dateOfBirth) : null }}
               onValuesChange={clearErrorOnChange(profileForm)}
               onFinish={saveProfile}
             >

@@ -1,0 +1,49 @@
+@use '../../styles/tokens' as *;
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.toolbar {
+  @include card;
+  padding: 20px 24px;
+}
+
+.label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: $on-surface-variant;
+}
+
+.full {
+  width: 100%;
+}
+
+.tableCard {
+  @include card;
+  overflow: hidden;
+}
+
+.name {
+  font-weight: 600;
+}
+
+.muted {
+  color: $on-surface-variant;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.empty {
+  padding: 32px 16px;
+  color: $on-surface-variant;
+}

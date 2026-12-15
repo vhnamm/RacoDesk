@@ -1,28 +1,39 @@
 import { ArrowLeftOutlined } from '@ant-design/icons'
-import { Alert, Button, Col, Empty, Row, Table, Tooltip } from 'antd'
+import { Alert, Button, Col, Empty, Row, Spin, Table, Tooltip } from 'antd'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import CodeText from '../../components/common/CodeText'
 import LanguageBadge from '../../components/common/LanguageBadge'
 import Mascot from '../../components/common/Mascot'
 import SeatBadge from '../../components/common/SeatBadge'
-import { useStore } from '../../context/StoreContext'
+import catalogApi from '../../api/catalogApi'
+import { FORMAT_LABEL } from '../../constants/languages'
+import useApi from '../../hooks/useApi'
 import { formatCurrency } from '../../utils/formatCurrency'
 import { formatDate } from '../../utils/formatDate'
 import { formatDaysRange, formatTimeRoom } from '../../utils/scheduleHelper'
 import styles from './CourseDetailPage.module.scss'
 import useRegisterClass from './useRegisterClass'
 
-const FORMAT_TEXT = { 'Trực tiếp': 'Trực tiếp tại cơ sở', Online: 'Online qua Zoom', Hybrid: 'Kết hợp trực tiếp và online' }
+const FORMAT_TEXT = { OFFLINE: 'Trực tiếp tại cơ sở', ONLINE: 'Online qua Zoom', HYBRID: 'Kết hợp trực tiếp và online' }
 
 export default function CourseDetailPage() {
   const { courseId } = useParams()
-  const { getCourse, getOpenClassesOfCourse, classSeats, confirmedCount, courseOpenInfo } = useStore()
   const [banner, setBanner] = useState(null)
-  const { getAction, openRegister, registerModal } = useRegisterClass({ onRegistered: (reg) => setBanner(reg.code) })
-  const course = getCourse(decodeURIComponent(courseId))
+  const { data: course, error } = useApi(() => catalogApi.course(courseId), [courseId])
+  const { data: classesData, reload } = useApi(() => catalogApi.classesOfCourse(courseId), [courseId])
+  const classes = classesData ?? []
+  const { getAction, openRegister, registerModal, blocked, clearBlocked } = useRegisterClass({
+    course,
+    onRegistered: (reg) => {
+      setBanner(reg.code)
+      reload()
+    },
+  })
 
-  if (!course) {
+  if (!course && !error) return <Spin />
+
+  if (error) {
     return (
       <div className={styles.notFound}>
         <Empty image={null} description="Không tìm thấy khóa học này. Khóa học có thể đã bị gỡ hoặc đường dẫn chưa đúng.">
@@ -32,9 +43,6 @@ export default function CourseDetailPage() {
     )
   }
 
-  const info = courseOpenInfo(course.id)
-  const classes = getOpenClassesOfCourse(course.id)
-
   const columns = [
     { title: 'Mã lớp', dataIndex: 'code', width: 140, render: (v) => <CodeText>{v}</CodeText> },
     {
@@ -42,14 +50,14 @@ export default function CourseDetailPage() {
       width: 190,
       render: (_, c) => (
         <div>
-          <div className={styles.strong}>{formatDaysRange(c.schedule)}</div>
-          <div className={styles.sub}>{formatTimeRoom(c.schedule, c.room)}</div>
+          <div className={styles.strong}>{formatDaysRange(c.schedules)}</div>
+          <div className={styles.sub}>{formatTimeRoom(c.schedules, c.roomName)}</div>
         </div>
       ),
     },
     { title: 'Khai giảng', dataIndex: 'startDate', width: 120, render: (v) => <span className={styles.strong}>{formatDate(v)}</span> },
-    { title: 'Giảng viên phụ trách', dataIndex: 'teacher', width: 240, render: (v) => <span className={styles.strong}>{v}</span> },
-    { title: 'Số chỗ còn lại', width: 170, render: (_, c) => <SeatBadge seats={classSeats(c)} confirmed={confirmedCount(c.id)} /> },
+    { title: 'Giảng viên phụ trách', dataIndex: 'teacherName', width: 240, render: (v) => <span className={styles.strong}>{v}</span> },
+    { title: 'Số chỗ còn lại', width: 170, render: (_, c) => <SeatBadge cls={c} /> },
     {
       title: 'Thao tác',
       width: 150,
@@ -80,15 +88,15 @@ export default function CourseDetailPage() {
               <div className={styles.layerBack} aria-hidden="true" />
               <div className={styles.layerFront} aria-hidden="true" />
               <span className={styles.floor} aria-hidden="true" />
-              <Mascot language={course.language} size={160} className={styles.mascot} />
+              <Mascot language={course.languageName} size={160} className={styles.mascot} />
               <span className={styles.code}><CodeText>{course.code}</CodeText></span>
             </div>
           </Col>
           <Col xs={24} md={16} lg={18} xl={13}>
             <div className={styles.badges}>
-              <LanguageBadge language={course.language} level={course.level} />
-              <span className={`${styles.openBadge} ${info.unavailable ? styles.openBad : ''}`}>
-                {info.unavailable ? 'Tạm hết lớp' : `Đang mở ${info.availableCount}/${info.openCount} lớp`}
+              <LanguageBadge language={course.languageName} level={course.levelName} />
+              <span className={`${styles.openBadge} ${!course.openClassCount ? styles.openBad : ''}`}>
+                {!course.openClassCount ? 'Tạm hết lớp' : `Đang mở ${course.openClassCount} lớp`}
               </span>
             </div>
             <h1 className={styles.title}>{course.name}</h1>
@@ -100,16 +108,28 @@ export default function CourseDetailPage() {
               <strong className={styles.price}>{formatCurrency(course.fee)}</strong>
               <dl className={styles.list}>
                 <dt>Thời lượng</dt>
-                <dd>{`${course.sessions} buổi (${course.hours} giờ)`}</dd>
+                <dd>{`${course.totalSessions} buổi (${course.durationMonths} tháng)`}</dd>
                 <dt>Sĩ số tối đa</dt>
-                <dd>{`${course.maxStudents} học viên/lớp`}</dd>
+                <dd>{`${course.defaultMaxStudents} học viên/lớp`}</dd>
                 <dt>Hình thức</dt>
-                <dd>{FORMAT_TEXT[course.format] || course.format}</dd>
+                <dd>{FORMAT_TEXT[course.format] || FORMAT_LABEL[course.format]}</dd>
               </dl>
             </div>
           </Col>
         </Row>
       </section>
+
+      {blocked && (
+        <Alert
+          className={`${styles.banner} ${styles.blocked}`}
+          type="error"
+          showIcon
+          closable
+          onClose={clearBlocked}
+          title="Không thể đăng ký lớp này"
+          description={blocked}
+        />
+      )}
 
       {banner && (
         <Alert

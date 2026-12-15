@@ -1,53 +1,55 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react'
+import { Spin } from 'antd'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import authApi from '../api/authApi'
-import { staffUsers } from '../mocks/mockData'
-import { useStore } from './StoreContext'
+import { tokenStore } from '../api/axiosClient'
 
 const AuthContext = createContext(null)
-const SESSION_KEY = 'lingocenter_session'
 
-const readSession = () => {
-  try {
-    return JSON.parse(localStorage.getItem(SESSION_KEY)) || null
-  } catch {
-    return null
-  }
+/** Người dùng đăng nhập = UserResponse của BE { id, code, fullName, email, phone, role } (học viên thêm dateOfBirth). */
+async function loadUser() {
+  const me = await authApi.me()
+  if (me.role === 'STUDENT') me.dateOfBirth = (await authApi.profile()).dateOfBirth ?? null
+  return me
 }
 
 export function AuthProvider({ children }) {
-  const store = useStore()
-  const [session, setSession] = useState(readSession) // { id, role }
+  const [user, setUser] = useState(null)
+  const [ready, setReady] = useState(!tokenStore.get())
 
-  const user = useMemo(() => {
-    if (!session) return null
-    if (session.role === 'STAFF') {
-      const staff = staffUsers.find((s) => s.id === session.id)
-      return staff ? { ...staff, role: 'STAFF' } : null
-    }
-    const student = store.students.find((s) => s.id === session.id)
-    return student ? { ...student, role: 'STUDENT' } : null
-  }, [session, store.students])
-
-  const persist = (u) => {
-    const next = { id: u.id, role: u.role }
-    localStorage.setItem(SESSION_KEY, JSON.stringify(next))
-    setSession(next)
-    return u
-  }
-
-  const login = useCallback(async (payload) => persist(await authApi.login(store, payload)), [store])
-
-  const quickLogin = useCallback(
-    (role) => (role === 'STAFF' ? persist({ ...staffUsers[0], role: 'STAFF' }) : persist({ ...store.students[0], role: 'STUDENT' })),
-    [store.students],
-  )
-
-  const logout = useCallback(() => {
-    localStorage.removeItem(SESSION_KEY)
-    setSession(null)
+  // Mở lại trang: còn token thì lấy lại thông tin người dùng
+  useEffect(() => {
+    if (!tokenStore.get()) return
+    loadUser()
+      .then(setUser)
+      .catch(() => tokenStore.clear())
+      .finally(() => setReady(true))
   }, [])
 
-  const value = useMemo(() => ({ user, role: user?.role, login, quickLogin, logout }), [user, login, quickLogin, logout])
+  // Refresh token cũng hết hạn: đưa về trang đăng nhập
+  useEffect(() => {
+    const onExpired = () => setUser(null)
+    window.addEventListener('auth:expired', onExpired)
+    return () => window.removeEventListener('auth:expired', onExpired)
+  }, [])
+
+  const login = useCallback(async (payload) => {
+    const { accessToken } = await authApi.login(payload)
+    tokenStore.set(accessToken)
+    const u = await loadUser()
+    setUser(u)
+    return u
+  }, [])
+
+  const refreshUser = useCallback(async () => setUser(await loadUser()), [])
+
+  const logout = useCallback(() => {
+    authApi.logout().catch(() => {})
+    tokenStore.clear()
+    setUser(null)
+  }, [])
+
+  const value = useMemo(() => ({ user, role: user?.role, login, logout, refreshUser }), [user, login, logout, refreshUser])
+  if (!ready) return <Spin fullscreen />
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 

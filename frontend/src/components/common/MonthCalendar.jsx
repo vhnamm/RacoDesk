@@ -1,7 +1,8 @@
 import { LeftOutlined, RightOutlined } from '@ant-design/icons'
 import { Button } from 'antd'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { getSessionsInMonth } from '../../utils/scheduleHelper'
+import studentApi from '../../api/studentApi'
+import useApi from '../../hooks/useApi'
 import { TODAY } from '../../utils/today'
 import styles from './MonthCalendar.module.scss'
 
@@ -10,15 +11,17 @@ const KEY = 'YYYY-MM-DD'
 
 /**
  * Month grid (Monday first) with dots on days that have sessions.
- * `classes`: classes whose sessions are shown. Keyboard: arrows move the day, Enter selects.
+ * Tự tải buổi học của tháng đang xem từ homeSchedule. Keyboard: arrows move the day, Enter selects.
  */
-export default function MonthCalendar({ classes }) {
+export default function MonthCalendar() {
   const [month, setMonth] = useState(TODAY.startOf('month'))
   const [selected, setSelected] = useState(TODAY)
   const gridRef = useRef(null)
   const shouldFocus = useRef(false)
 
-  const sessions = useMemo(() => getSessionsInMonth(classes, month), [classes, month])
+  const monthKey = month.format('YYYY-MM')
+  const { data } = useApi(() => studentApi.homeSchedule(monthKey), [monthKey])
+  const sessions = useMemo(() => Object.fromEntries((data || []).map((d) => [d.date, d.sessions])), [data])
 
   const cells = useMemo(() => {
     const offset = (month.day() + 6) % 7
@@ -99,9 +102,9 @@ export default function MonthCalendar({ classes }) {
           <p className={styles.empty}>Không có buổi học</p>
         ) : (
           daySessions.map((s) => (
-            <p key={s.classCode} className={styles.session}>
-              <strong>{s.time}</strong>
-              <span>{`${s.classCode} · ${s.room}`}</span>
+            <p key={`${s.classCode}-${s.startTime}`} className={styles.session}>
+              <strong>{`${s.startTime.slice(0, 5)} - ${s.endTime.slice(0, 5)}`}</strong>
+              <span>{`${s.classCode} · ${s.roomName}`}</span>
             </p>
           ))
         )}

@@ -1,0 +1,26 @@
+spring:
+  profiles:
+    default: dev                   # tạm thời mặc định profile dev (ngày cố định, JWT secret dev)
+  application:
+    name: racodesk
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/racodesk?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Ho_Chi_Minh}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:vohoainam10012005}
+  jpa:
+    open-in-view: false            # tránh lazy-load ngoài transaction
+    hibernate:
+      ddl-auto: validate           # schema có sẵn trong DB, Hibernate chỉ đối chiếu với entity
+    properties:
+      hibernate:
+        default_batch_fetch_size: 50
+
+app:
+  zone: Asia/Ho_Chi_Minh
+  fixed-date:                      # dev/demo: 2026-12-14; để trống = dùng giờ hệ thống
+  jwt:
+    secret: ${JWT_SECRET:}         # >= 32 byte, lấy từ biến môi trường, không commit
+    access-ttl: 15m
+    refresh-ttl: 7d
+  cors:
+    allowed-origins: http://localhost:5173

@@ -3,6 +3,7 @@ import AdminLayout from '../components/layout/AdminLayout'
 import StudentLayout from '../components/layout/StudentLayout'
 import { useAuth } from '../context/AuthContext'
 import CourseManagePage from '../pages/admin/CourseManagePage'
+import TeacherManagePage from '../pages/admin/TeacherManagePage'
 import StaffAnalyticsPage from '../pages/admin/StaffAnalyticsPage'
 import StaffClassesPage from '../pages/admin/StaffClassesPage'
 import StaffRegistrationsPage from '../pages/admin/StaffRegistrationsPage'
@@ -56,6 +57,7 @@ export default function AppRoutes() {
         <Route index element={<Navigate to="dashboard" replace />} />
         <Route path="dashboard" element={<StaffAnalyticsPage />} />
         <Route path="courses" element={<CourseManagePage />} />
+        <Route path="teachers" element={<TeacherManagePage />} />
         <Route path="classes" element={<StaffClassesPage />} />
         <Route path="registrations" element={<StaffRegistrationsPage />} />
         <Route path="students" element={<StudentListPage />} />

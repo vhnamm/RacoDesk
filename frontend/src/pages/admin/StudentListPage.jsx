@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { Avatar, Button, Drawer, Empty, Input, Table } from 'antd'
+import { useState } from 'react'
+import { Avatar, Button, Drawer, Empty, Input, Skeleton, Table } from 'antd'
 import { SearchOutlined } from '@ant-design/icons'
 import PageHeader from '../../components/common/PageHeader'
 import CodeText from '../../components/common/CodeText'
@@ -8,52 +8,38 @@ import { formatDate } from '../../utils/formatDate'
 import { formatSchedule } from '../../utils/scheduleHelper'
 import { getInitials } from '../../utils/getInitials'
 import useDebounce from '../../hooks/useDebounce'
-import { useStore } from '../../context/StoreContext'
+import adminApi from '../../api/adminApi'
+import useApi from '../../hooks/useApi'
 import styles from './StudentListPage.module.scss'
 
-const normalize = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').toLowerCase()
-
 export default function StudentListPage() {
-  const { students, registrations, getClass, getCourse } = useStore()
   const [keyword, setKeyword] = useState('')
-  const [selected, setSelected] = useState(null)
+  const [pageState, setPageState] = useState({ key: null, page: 0 })
+  const [selectedId, setSelectedId] = useState(null)
   const debounced = useDebounce(keyword, 300)
+  const kw = debounced.trim()
+  const filterKey = kw
+  const page = pageState.key === filterKey ? pageState.page : 0 // đổi bộ lọc thì về trang đầu
 
-  const countByStudent = useMemo(() => {
-    const m = {}
-    registrations.forEach((r) => {
-      m[r.studentId] = (m[r.studentId] || 0) + 1
-    })
-    return m
-  }, [registrations])
+  const list = useApi(() => adminApi.students({ keyword: kw || undefined, page, size: 20 }), [kw, page])
+  const data = list.data?.content || []
+  const total = list.data?.page?.totalElements ?? 0
 
-  const data = useMemo(() => {
-    const k = normalize(debounced.trim())
-    return students.filter((s) => !k || normalize(s.name).includes(k) || normalize(s.email).includes(k) || s.phone.includes(k.replace(/\s/g, '')))
-  }, [students, debounced])
-
-  const studentRegs = useMemo(
-    () =>
-      selected
-        ? registrations
-            .filter((r) => r.studentId === selected.id)
-            .map((r) => ({ ...r, cls: getClass(r.classId) }))
-            .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-        : [],
-    [selected, registrations, getClass],
-  )
+  const detail = useApi(() => (selectedId ? adminApi.studentDetail(selectedId) : Promise.resolve(null)), [selectedId])
+  const selected = detail.data?.profile
+  const studentRegs = detail.data?.registrations || []
 
   const columns = [
     { title: 'Mã HV', key: 'code', width: 120, render: (_, s) => <CodeText>{s.code}</CodeText> },
-    { title: 'Họ và tên', dataIndex: 'name', key: 'name', width: 200, render: (v) => <span className={styles.strong}>{v}</span> },
+    { title: 'Họ và tên', dataIndex: 'fullName', key: 'name', width: 200, render: (v) => <span className={styles.strong}>{v}</span> },
     { title: 'Email', dataIndex: 'email', key: 'email', width: 260 },
     { title: 'Số điện thoại', dataIndex: 'phone', key: 'phone', width: 150, render: (v) => <span className={styles.num}>{v}</span> },
-    { title: 'Số lớp đã đăng ký', key: 'count', width: 160, align: 'right', render: (_, s) => <span className={styles.num}>{countByStudent[s.id] || 0}</span> },
+    { title: 'Số lớp đã đăng ký', key: 'count', width: 160, align: 'right', render: (_, s) => <span className={styles.num}>{s.totalRegistrations}</span> },
     {
       title: 'Thao tác',
       key: 'actions',
       align: 'right',
-      render: (_, s) => <Button type="link" size="small" onClick={() => setSelected(s)}>Xem chi tiết</Button>,
+      render: (_, s) => <Button type="link" size="small" onClick={() => setSelectedId(s.id)}>Xem chi tiết</Button>,
     },
   ]
 
@@ -63,17 +49,17 @@ export default function StudentListPage() {
       key: 'class',
       render: (_, r) => (
         <>
-          <CodeText>{r.cls?.code}</CodeText>
-          <span className={styles.muted}>{getCourse(r.cls?.courseId)?.name}</span>
+          <CodeText>{r.classCode}</CodeText>
+          <span className={styles.muted}>{r.courseName}</span>
         </>
       ),
     },
     {
       title: 'Lịch học',
       key: 'schedule',
-      render: (_, r) => <span className={styles.num}>{r.cls ? formatSchedule(r.cls.schedule) : ''}</span>,
+      render: (_, r) => <span className={styles.num}>{formatSchedule(r.schedules)}</span>,
     },
-    { title: 'Ngày đăng ký', key: 'created', width: 120, render: (_, r) => <span className={styles.num}>{formatDate(r.createdAt)}</span> },
+    { title: 'Ngày đăng ký', key: 'created', width: 120, render: (_, r) => <span className={styles.num}>{formatDate(r.registeredAt)}</span> },
     { title: 'Trạng thái', key: 'status', width: 130, render: (_, r) => <StatusTag status={r.status} /> },
   ]
 
@@ -99,7 +85,8 @@ export default function StudentListPage() {
           rowKey="id"
           columns={columns}
           dataSource={data}
-          pagination={data.length > 10 ? { pageSize: 10, showSizeChanger: false } : false}
+          loading={list.loading}
+          pagination={{ current: page + 1, pageSize: 20, total, showSizeChanger: false, hideOnSinglePage: true, onChange: (p) => setPageState({ key: filterKey, page: p - 1 }) }}
           scroll={{ x: 760 }} tableLayout="auto"
           locale={{
             emptyText: (
@@ -114,13 +101,13 @@ export default function StudentListPage() {
         />
       </div>
 
-      <Drawer open={!!selected} onClose={() => setSelected(null)} size={560} title="Chi tiết học viên" destroyOnHidden>
-        {selected && (
+      <Drawer open={!!selectedId} onClose={() => setSelectedId(null)} size={560} title="Chi tiết học viên" destroyOnHidden>
+        {selected ? (
           <>
             <div className={styles.profile}>
-              <Avatar size={56} className={styles.avatar}>{getInitials(selected.name)}</Avatar>
+              <Avatar size={56} className={styles.avatar}>{getInitials(selected.fullName)}</Avatar>
               <div>
-                <h3 className={styles.name}>{selected.name}</h3>
+                <h3 className={styles.name}>{selected.fullName}</h3>
                 <p className={styles.contact}><CodeText>{selected.code}</CodeText></p>
                 <p className={styles.contact}>{`${selected.email} • ${selected.phone}`}</p>
               </div>
@@ -133,11 +120,14 @@ export default function StudentListPage() {
                 columns={regColumns}
                 dataSource={studentRegs}
                 pagination={false}
+                loading={detail.loading}
                 scroll={{ x: 650 }}
                 locale={{ emptyText: <div className={styles.empty}>Học viên này chưa đăng ký lớp nào. Phiếu đăng ký mới sẽ hiển thị tại đây.</div> }}
               />
             </div>
           </>
+        ) : (
+          <Skeleton active />
         )}
       </Drawer>
     </div>

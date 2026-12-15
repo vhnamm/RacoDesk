@@ -24,6 +24,7 @@ export const ADMIN_NAV = {
   items: [
     { key: '/admin/dashboard', icon: <BarChartOutlined />, label: 'Thống kê & Báo cáo' },
     { key: '/admin/courses', icon: <ReadOutlined />, label: 'Quản lý Khóa học' },
+    { key: '/admin/teachers', icon: <UserOutlined />, label: 'Quản lý Giảng viên' },
     { key: '/admin/classes', icon: <BookOutlined />, label: 'Quản lý Lớp học' },
     { key: '/admin/registrations', icon: <CheckSquareOutlined />, label: 'Duyệt Đăng ký học', pendingBadge: true },
     { key: '/admin/students', icon: <TeamOutlined />, label: 'Danh sách Học viên' },
@@ -38,6 +39,7 @@ export const PAGE_TITLES = {
   '/student/profile': 'Hồ sơ học viên',
   '/admin/dashboard': 'Thống kê & Báo cáo',
   '/admin/courses': 'Quản lý Khóa học',
+  '/admin/teachers': 'Quản lý Giảng viên',
   '/admin/classes': 'Quản lý Lớp học',
   '/admin/registrations': 'Duyệt Đăng ký học',
   '/admin/students': 'Danh sách Học viên',

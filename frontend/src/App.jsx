@@ -4,7 +4,6 @@ import dayjs from 'dayjs'
 import 'dayjs/locale/vi'
 import { BrowserRouter } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
-import { StoreProvider } from './context/StoreContext'
 import AppRoutes from './routes/AppRoutes'
 
 dayjs.locale('vi')
@@ -42,13 +41,11 @@ export default function App() {
   return (
     <ConfigProvider locale={viVN} theme={theme}>
       <AntApp>
-        <StoreProvider>
-          <AuthProvider>
-            <BrowserRouter>
-              <AppRoutes />
-            </BrowserRouter>
-          </AuthProvider>
-        </StoreProvider>
+        <AuthProvider>
+          <BrowserRouter>
+            <AppRoutes />
+          </BrowserRouter>
+        </AuthProvider>
       </AntApp>
     </ConfigProvider>
   )

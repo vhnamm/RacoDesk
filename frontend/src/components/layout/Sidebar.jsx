@@ -1,16 +1,25 @@
 import { Badge, Menu } from 'antd'
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { BRAND } from '../../constants/brand'
-import { useStore } from '../../context/StoreContext'
+import adminApi from '../../api/adminApi'
+import useApi from '../../hooks/useApi'
 import { ADMIN_NAV, STUDENT_NAV } from './navConfig'
 import styles from './Sidebar.module.scss'
 
 export default function Sidebar({ role, onNavigate }) {
   const { pathname } = useLocation()
   const navigate = useNavigate()
-  const { registrations } = useStore()
+  // Số đơn chờ duyệt: nạp lại mỗi khi đổi trang hoặc khi trang duyệt báo có thay đổi
+  const [version, setVersion] = useState(0)
+  const { data: counts } = useApi(() => (role === 'STAFF' ? adminApi.registrationCounts() : Promise.resolve(null)), [role, pathname, version])
+  useEffect(() => {
+    const bump = () => setVersion((v) => v + 1)
+    window.addEventListener('registrations:changed', bump)
+    return () => window.removeEventListener('registrations:changed', bump)
+  }, [])
   const nav = role === 'STAFF' ? ADMIN_NAV : STUDENT_NAV
-  const pendingTotal = registrations.filter((r) => r.status === 'PENDING').length
+  const pendingTotal = counts?.pending ?? 0
 
   const items = nav.items.map(({ pendingBadge, label, ...item }) => ({
     ...item,

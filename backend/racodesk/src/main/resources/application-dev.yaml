@@ -1,0 +1,5 @@
+app:
+  fixed-date: 2026-12-14
+  jwt:
+    # CHỈ DÙNG KHI PHÁT TRIỂN. Môi trường thật phải đặt biến JWT_SECRET (>= 32 byte).
+    secret: ${JWT_SECRET:2cbb41d8409649ba6f38b2f0dcd049064c2a8dc6a87d85e14f89d72106f8618f}
