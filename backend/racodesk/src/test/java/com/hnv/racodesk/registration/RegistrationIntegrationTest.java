@@ -220,4 +220,79 @@ class RegistrationIntegrationTest extends FlowTestBase {
         lifecycleJob.run(); // idempotent: chạy lại không đổi gì
         assertThat(jdbc.queryForObject("select count(*) from registrations where class_id = ? and status = 'COMPLETED'", Integer.class, cls)).isEqualTo(1);
     }
+
+    private long confirmedRegistration(String token, long classId) throws Exception {
+        long reg = register(token, classId);
+        mvc.perform(post("/api/admin/registrations/" + reg + "/confirm").header("Authorization", staff))
+                .andExpect(status().isOk());
+        return reg;
+    }
+
+    private org.springframework.test.web.servlet.ResultActions transfer(long reg, long targetClassId) throws Exception {
+        return mvc.perform(post("/api/admin/registrations/" + reg + "/transfer").header("Authorization", staff)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"targetClassId\":" + targetClassId + "}"));
+    }
+
+    /** Lớp chèn thẳng DB (không lịch học) để không vướng trùng lịch giảng viên/phòng. */
+    private long insertClass(String suffix, int courseId, String startDate, int max) {
+        jdbc.update("insert into classes (code, course_id, teacher_id, room_id, start_date, end_date, max_students, confirmed_count, is_open, version) "
+                + "values (?, ?, 8, 6, ?, '2036-01-01', ?, 0, 1, 0)", "FL" + tag + suffix, courseId, startDate, max);
+        return jdbc.queryForObject("select id from classes where code = ?", Long.class, "FL" + tag + suffix);
+    }
+
+    @Test
+    void transfer_movesConfirmedRegistration_andRejectsWhenTargetFull() throws Exception {
+        long a = createClass("A", 1, 1, 5, "[2,4,6]", "18:30", "20:30");
+        long b = insertClass("B", 1, "2035-02-01", 1);
+        long r1 = confirmedRegistration(student, a);
+        secondStudent();
+        long r2 = confirmedRegistration(token(email("s2")), a);
+        assertThat(confirmed(a)).isEqualTo(2);
+
+        transfer(r1, b).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.classId").value(b))
+                .andExpect(jsonPath("$.data.status").value("CONFIRMED"))
+                .andExpect(jsonPath("$.data.confirmedCount").value(1));
+        assertThat(confirmed(a)).isEqualTo(1);
+        assertThat(confirmed(b)).isEqualTo(1);
+
+        // lớp B đã đủ: từ chối, đơn r2 vẫn ở lớp A
+        transfer(r2, b).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CLASS_FULL"));
+        assertThat(jdbc.queryForObject("select class_id from registrations where id = ?", Long.class, r2)).isEqualTo(a);
+        assertThat(confirmed(a)).isEqualTo(1);
+        assertThat(confirmed(b)).isEqualTo(1);
+    }
+
+    @Test
+    void transfer_rejectsInvalidTargets() throws Exception {
+        long a = createClass("A", 1, 1, 5, "[2,4,6]", "18:30", "20:30");
+        long c = insertClass("C", 1, "2035-02-01", 5);
+        long reg = confirmedRegistration(student, a);
+
+        transfer(reg, a).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("TRANSFER_SAME_CLASS"));
+        transfer(reg, insertClass("D", 2, "2035-02-01", 5))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("TRANSFER_DIFFERENT_COURSE"));
+        transfer(reg, insertClass("S", 1, "2026-12-01", 5))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CLASS_ALREADY_STARTED"));
+        transfer(reg, 999999).andExpect(status().isNotFound());
+        mvc.perform(post("/api/admin/registrations/" + reg + "/transfer").header("Authorization", staff)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        // học viên khác đang có đơn chờ duyệt ở lớp C thì không chuyển vào C được
+        long other = secondStudent();
+        long r2 = confirmedRegistration(token(email("s2")), a);
+        jdbc.update("insert into registrations (code, student_id, class_id, status, registered_at, version) values (?, ?, ?, 'PENDING', now(), 0)",
+                "DK-V" + tag.substring(0, 6), other, c);
+        transfer(r2, c).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STUDENT_ALREADY_IN_CLASS"));
+
+        // chỉ đơn đã xác nhận mới chuyển được
+        long pendingInC = jdbc.queryForObject("select id from registrations where student_id = ? and class_id = ?", Long.class, other, c);
+        transfer(pendingInC, a).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("INVALID_REGISTRATION_STATE"));
+        assertThat(confirmed(a)).isEqualTo(2);
+        assertThat(confirmed(c)).isZero();
+        mvc.perform(post("/api/admin/registrations/" + reg + "/transfer").header("Authorization", student)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"targetClassId\":" + c + "}"))
+                .andExpect(status().isForbidden());
+    }
 }

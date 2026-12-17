@@ -5,7 +5,7 @@ import { SearchOutlined, PlusOutlined } from '@ant-design/icons'
 import PageHeader from '../../components/common/PageHeader'
 import CodeText from '../../components/common/CodeText'
 import LanguageBadge from '../../components/common/LanguageBadge'
-import { DURATION_OPTIONS, FORMAT_LABEL, FORMAT_OPTIONS } from '../../constants/languages'
+import { FORMAT_LABEL, FORMAT_OPTIONS } from '../../constants/languages'
 import { formatCurrency } from '../../utils/formatCurrency'
 import useDebounce from '../../hooks/useDebounce'
 import useApi from '../../hooks/useApi'
@@ -232,8 +232,8 @@ export default function CourseManagePage() {
               </Form.Item>
             </Col>
             <Col xs={24} sm={12}>
-              <Form.Item name="durationMonths" label="Thời gian học" rules={requiredMsg('Chọn thời gian học')} validateTrigger="onChange">
-                <Select placeholder="Chọn thời gian" options={DURATION_OPTIONS} />
+              <Form.Item name="durationMonths" label="Thời gian học (tháng)" rules={[...requiredMsg('Nhập thời gian học từ 1 đến 60 tháng'), { type: 'number', min: 1, max: 60, message: 'Nhập thời gian học từ 1 đến 60 tháng' }]}>
+                <InputNumber className={styles.full} min={1} max={60} precision={0} placeholder="3" />
               </Form.Item>
             </Col>
             <Col xs={24} sm={12}>

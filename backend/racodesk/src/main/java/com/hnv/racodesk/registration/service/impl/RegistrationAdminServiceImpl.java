@@ -1,5 +1,7 @@
 package com.hnv.racodesk.registration.service.impl;
 
+import com.hnv.racodesk.clazz.entity.ClassEntity;
+import com.hnv.racodesk.clazz.repository.ClassRepository;
 import com.hnv.racodesk.common.exception.BusinessException;
 import com.hnv.racodesk.common.exception.ErrorCode;
 import com.hnv.racodesk.common.specification.SpecUtils;
@@ -18,6 +20,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -37,6 +40,7 @@ public class RegistrationAdminServiceImpl implements RegistrationAdminService {
 
     private final RegistrationRepository registrationRepository;
     private final UserRepository userRepository;
+    private final ClassRepository classRepository;
     private final Clock clock;
 
     @Override
@@ -83,6 +87,36 @@ public class RegistrationAdminServiceImpl implements RegistrationAdminService {
     public AdminRegistrationDto reject(Long registrationId, Long staffId, String reason) {
         Registration r = pending(registrationId);
         r.reject(userRepository.getReferenceById(staffId), reason, LocalDateTime.now(clock));
+        registrationRepository.flush();
+        return AdminRegistrationDto.from(r);
+    }
+
+    /**
+     * Một giao dịch: lớp cũ -1, lớp mới +1, đơn đổi class_id. Hai nhân viên cùng chuyển vào slot cuối của lớp mới
+     * thì @Version của lớp mới làm người commit sau nhận CONCURRENT_UPDATE; chk_classes_count chặn vượt sĩ số,
+     * uk_registrations_active chặn học viên có hai đơn hiệu lực ở cùng lớp. Lớp mới không cần đang mở nhận đăng ký.
+     */
+    @Override
+    @Transactional
+    public AdminRegistrationDto transfer(Long registrationId, Long targetClassId) {
+        Registration r = registrationRepository.findWithDetailsById(registrationId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy đơn đăng ký"));
+        if (r.getStatus() != RegistrationStatus.CONFIRMED) throw new BusinessException(ErrorCode.INVALID_REGISTRATION_STATE);
+        ClassEntity from = r.getClazz();
+        ClassEntity to = classRepository.findById(targetClassId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy lớp muốn chuyển đến"));
+        if (to.getId().equals(from.getId())) throw new BusinessException(ErrorCode.TRANSFER_SAME_CLASS);
+        if (!to.getCourse().getId().equals(from.getCourse().getId())) {
+            throw new BusinessException(ErrorCode.TRANSFER_DIFFERENT_COURSE);
+        }
+        if (!LocalDate.now(clock).isBefore(to.getStartDate())) throw new BusinessException(ErrorCode.CLASS_ALREADY_STARTED);
+        if (registrationRepository.existsByStudentIdAndClazzIdAndStatusIn(r.getStudent().getId(), to.getId(),
+                EnumSet.of(RegistrationStatus.PENDING, RegistrationStatus.CONFIRMED))) {
+            throw new BusinessException(ErrorCode.STUDENT_ALREADY_IN_CLASS);
+        }
+        to.increaseConfirmed(); // ném CLASS_FULL nếu lớp mới đã đủ
+        from.decreaseConfirmed();
+        r.setClazz(to);
         registrationRepository.flush();
         return AdminRegistrationDto.from(r);
     }

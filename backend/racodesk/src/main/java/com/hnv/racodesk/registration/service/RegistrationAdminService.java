@@ -16,4 +16,7 @@ public interface RegistrationAdminService {
     AdminRegistrationDto confirm(Long registrationId, Long staffId);
 
     AdminRegistrationDto reject(Long registrationId, Long staffId, String reason);
+
+    /** Chuyển đơn đã xác nhận sang lớp khác cùng khóa (còn chỗ, chưa khai giảng). */
+    AdminRegistrationDto transfer(Long registrationId, Long targetClassId);
 }

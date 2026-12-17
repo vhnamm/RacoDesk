@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { App, Button, Empty, Input, Modal, Radio, Table, Tabs } from 'antd'
+import { App, Button, Empty, Input, Modal, Radio, Select, Table, Tabs } from 'antd'
 import { SearchOutlined } from '@ant-design/icons'
 import PageHeader from '../../components/common/PageHeader'
 import CodeText from '../../components/common/CodeText'
 import StatusTag from '../../components/common/StatusTag'
 import SeatBadge from '../../components/common/SeatBadge'
 import { REJECT_REASONS } from '../../constants/statuses'
-import { formatDateTime } from '../../utils/formatDate'
+import { formatDate, formatDateTime } from '../../utils/formatDate'
 import useDebounce from '../../hooks/useDebounce'
 import adminApi from '../../api/adminApi'
 import useApi from '../../hooks/useApi'
@@ -66,6 +66,51 @@ function RejectModal({ reg, onClose, onSubmit }) {
   )
 }
 
+function TransferModal({ reg, onClose, onSubmit }) {
+  const [target, setTarget] = useState(null)
+  const [saving, setSaving] = useState(false)
+  // lớp cùng khóa, chưa khai giảng; lớp đã đủ sĩ số vẫn hiện nhưng không chọn được
+  const classes = useApi(() => adminApi.classes({ courseId: reg.courseId, status: 'UPCOMING', size: 100, sort: 'startDate,asc' }), [reg.courseId])
+  const options = (classes.data?.content || [])
+    .filter((c) => c.id !== reg.classId)
+    .map((c) => ({
+      value: c.id,
+      disabled: c.remainingSeats <= 0,
+      label: `${c.code} · khai giảng ${formatDate(c.startDate)} · ${c.confirmedCount}/${c.maxStudents}${c.remainingSeats <= 0 ? ' (đã đủ)' : ''}`,
+    }))
+
+  const submit = async () => {
+    setSaving(true)
+    await onSubmit(target)
+    setSaving(false)
+  }
+
+  return (
+    <Modal
+      open
+      title="Chuyển lớp học"
+      width={520}
+      onCancel={onClose}
+      footer={[
+        <Button key="cancel" onClick={onClose}>Hủy</Button>,
+        <Button key="ok" type="primary" disabled={!target} loading={saving} onClick={submit}>Chuyển lớp</Button>,
+      ]}
+    >
+      <p className={styles.modalIntro}>{`Chuyển ${reg.studentName} (đơn ${reg.code}) từ lớp ${reg.classCode} sang một lớp khác của khóa ${reg.courseName}. Chỉ hiện các lớp chưa khai giảng.`}</p>
+      <Select
+        style={{ width: '100%' }}
+        placeholder="Chọn lớp mới"
+        aria-label="Lớp mới"
+        loading={classes.loading}
+        options={options}
+        value={target}
+        onChange={setTarget}
+        notFoundContent="Không có lớp nào khác của khóa này chưa khai giảng"
+      />
+    </Modal>
+  )
+}
+
 export default function StaffRegistrationsPage() {
   const { message } = App.useApp()
   const [params, setParams] = useSearchParams()
@@ -74,6 +119,7 @@ export default function StaffRegistrationsPage() {
   const [keyword, setKeyword] = useState('')
   const [pageState, setPageState] = useState({ key: null, page: 0 })
   const [rejecting, setRejecting] = useState(null)
+  const [transferring, setTransferring] = useState(null)
   const debounced = useDebounce(keyword, 300)
   const kw = debounced.trim()
   const filterKey = `${tab}|${kw}`
@@ -118,6 +164,17 @@ export default function StaffRegistrationsPage() {
     }
     setRejecting(null)
     refresh()
+  }
+
+  const onTransfer = async (targetClassId) => {
+    try {
+      const updated = await adminApi.transfer(transferring.id, targetClassId)
+      message.success(`Đã chuyển ${transferring.studentName} từ lớp ${transferring.classCode} sang ${updated.classCode}`)
+      setTransferring(null)
+      refresh()
+    } catch (err) {
+      message.error(err.message) // giữ hộp thoại để chọn lớp khác
+    }
   }
 
   const columns = [
@@ -172,6 +229,10 @@ export default function StaffRegistrationsPage() {
           <div className={styles.actions}>
             <Button type="primary" size="small" onClick={() => onConfirm(r)}>Xác nhận</Button>
             <Button danger size="small" onClick={() => setRejecting(r)}>Từ chối</Button>
+          </div>
+        ) : r.status === 'CONFIRMED' ? (
+          <div className={styles.actions}>
+            <Button size="small" onClick={() => setTransferring(r)}>Chuyển lớp</Button>
           </div>
         ) : (
           <span className={styles.dash}>—</span>
@@ -237,6 +298,7 @@ export default function StaffRegistrationsPage() {
         />
       </div>
 
+      {transferring && <TransferModal key={transferring.id} reg={transferring} onClose={() => setTransferring(null)} onSubmit={onTransfer} />}
       {rejecting && <RejectModal key={rejecting.id} reg={rejecting} onClose={() => setRejecting(null)} onSubmit={onReject} />}
     </div>
   )

@@ -5,6 +5,7 @@ import com.hnv.racodesk.registration.dto.AdminRegistrationDto;
 import com.hnv.racodesk.registration.dto.AdminRegistrationSearchRequest;
 import com.hnv.racodesk.registration.dto.RegistrationCountsDto;
 import com.hnv.racodesk.registration.dto.RejectRequest;
+import com.hnv.racodesk.registration.dto.TransferRequest;
 import com.hnv.racodesk.registration.service.RegistrationAdminService;
 import com.hnv.racodesk.user.entity.User;
 import jakarta.validation.Valid;
@@ -50,5 +51,11 @@ public class AdminRegistrationController {
                                                                     @PathVariable Long id,
                                                                     @Valid @RequestBody RejectRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(adminService.reject(id, staff.getId(), request.getReason())));
+    }
+
+    @PostMapping("/{id}/transfer")
+    public ResponseEntity<ApiResponse<AdminRegistrationDto>> transfer(@PathVariable Long id,
+                                                                      @Valid @RequestBody TransferRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(adminService.transfer(id, request.getTargetClassId())));
     }
 }

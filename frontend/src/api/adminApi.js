@@ -25,6 +25,7 @@ const adminApi = {
   registrationCounts: () => axiosClient.get('/admin/registrations/counts'),
   confirm: (id) => axiosClient.post(`/admin/registrations/${id}/confirm`),
   reject: (id, reason) => axiosClient.post(`/admin/registrations/${id}/reject`, { reason }),
+  transfer: (id, targetClassId) => axiosClient.post(`/admin/registrations/${id}/transfer`, { targetClassId }),
 
   students: (params) => axiosClient.get('/admin/students', { params }),
   studentDetail: (id) => axiosClient.get(`/admin/students/${id}`),

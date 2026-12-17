@@ -40,6 +40,9 @@ public enum ErrorCode {
     STUDENT_SCHEDULE_CONFLICT(HttpStatus.CONFLICT, "Lịch học trùng với lớp bạn đang học hoặc chờ duyệt"),
     SAME_COURSE_REGISTERED(HttpStatus.CONFLICT, "Bạn đã đăng ký lớp khác của cùng khóa học này"),
     INVALID_REGISTRATION_STATE(HttpStatus.CONFLICT, "Trạng thái đơn đăng ký không cho phép thao tác này"),
+    TRANSFER_SAME_CLASS(HttpStatus.BAD_REQUEST, "Lớp mới phải khác lớp hiện tại"),
+    TRANSFER_DIFFERENT_COURSE(HttpStatus.BAD_REQUEST, "Chỉ chuyển sang lớp cùng khóa học"),
+    STUDENT_ALREADY_IN_CLASS(HttpStatus.CONFLICT, "Học viên đã có đăng ký còn hiệu lực ở lớp này"),
     CANCEL_DEADLINE_PASSED(HttpStatus.CONFLICT, "Không thể hủy sau ngày khai giảng"),
     CONCURRENT_UPDATE(HttpStatus.CONFLICT, "Dữ liệu vừa được người khác cập nhật, vui lòng tải lại"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "Hệ thống đang gặp sự cố, vui lòng thử lại");

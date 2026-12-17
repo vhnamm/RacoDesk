@@ -38,6 +38,8 @@ public class AdminRegistrationDto {
 
     private String classCode;
 
+    private Long courseId;
+
     private String courseName;
 
     private int maxStudents;
@@ -48,7 +50,7 @@ public class AdminRegistrationDto {
         return new AdminRegistrationDto(r.getId(), r.getCode(), r.getStatus(), r.getRegisteredAt(),
                 r.getProcessedAt(), r.getRejectReason(), r.getStudent().getId(), r.getStudent().getCode(),
                 r.getStudent().getFullName(), r.getStudent().getEmail(), r.getStudent().getPhone(),
-                r.getClazz().getId(), r.getClazz().getCode(), r.getClazz().getCourse().getName(),
+                r.getClazz().getId(), r.getClazz().getCode(), r.getClazz().getCourse().getId(), r.getClazz().getCourse().getName(),
                 r.getClazz().getMaxStudents(), r.getClazz().getConfirmedCount());
     }
 }

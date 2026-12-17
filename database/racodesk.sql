@@ -132,7 +132,7 @@ CREATE TABLE courses (
   name                  VARCHAR(200)  NOT NULL,
   level_id              BIGINT        NOT NULL,
   total_sessions        INT           NOT NULL,
-  duration_months       INT           NOT NULL COMMENT '2 / 3 / 4 / 6',
+  duration_months       INT           NOT NULL COMMENT '1..60 tháng',
   format                ENUM('OFFLINE','ONLINE','HYBRID') NOT NULL DEFAULT 'OFFLINE',
   default_max_students  INT           NOT NULL DEFAULT 25,
   fee                   DECIMAL(12,0) NOT NULL,
@@ -146,7 +146,7 @@ CREATE TABLE courses (
   KEY idx_courses_fee (fee),
   CONSTRAINT fk_courses_level FOREIGN KEY (level_id) REFERENCES levels(id),
   CONSTRAINT chk_courses_sessions CHECK (total_sessions > 0),
-  CONSTRAINT chk_courses_months   CHECK (duration_months IN (2, 3, 4, 6)),
+  CONSTRAINT chk_courses_months   CHECK (duration_months BETWEEN 1 AND 60),
   CONSTRAINT chk_courses_fee      CHECK (fee >= 0)
 ) ENGINE=InnoDB;
 
